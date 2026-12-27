@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, easyrpg-core, glibc-libraries, mkxp-z]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -118,6 +118,93 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  gba-core:
+    name: ${{ inputs.made }} (${{ matrix.target }})
+    if: inputs.made == 'gpsp-core' || inputs.made == 'vbam-core'
+    # An older Ubuntu, so that the core also loads on systems with an older glibc.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      SOURCE: ${{ inputs.made == 'gpsp-core' && 'https://github.com/libretro/gpsp' || 'https://github.com/visualboyadvance-m/visualboyadvance-m' }}
+      COMMIT: ${{ inputs.made == 'gpsp-core' && 'b6ba09c204bce932815af8726867b39a5759506c' || '48ed03b02701b1cd72cbededeb07d9bc18bcee03' }}
+      # gpSP has no versions, so this is the day of its commit.
+      VERSION: ${{ inputs.made == 'gpsp-core' && '2026.12.27' || '2.2.3' }}
+      NAME: ${{ inputs.made == 'gpsp-core' && 'gpsp' || 'vbam' }}
+      PLACE: ${{ inputs.made == 'gpsp-core' && '.' || 'src/libretro' }}
+      LICENCE: ${{ inputs.made == 'gpsp-core' && 'COPYING' || 'doc/gpl.txt' }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell || 'bash' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x86_64, runner: ubuntu-22.04, ending: so, system: unix }
+          - { target: windows-x86_64, runner: windows-latest, ending: dll, system: win, shell: 'msys2 {0}' }
+          - { target: android-arm64-v8a, runner: ubuntu-latest, ending: so, system: arm64, clang: aarch64-linux-android26 }
+          - { target: android-x86_64, runner: ubuntu-latest, ending: so, system: unix, clang: x86_64-linux-android26 }
+    steps:
+      - name: Tools for Windows
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          install: git make zip mingw-w64-ucrt-x86_64-gcc
+
+      - name: Source
+        run: |
+          git init --quiet source
+          cd source
+          git config core.autocrlf false
+          git fetch --quiet --depth 1 "$SOURCE" "$COMMIT"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Build
+        env:
+          LDFLAGS: ${{ matrix.clang && '-Wl,-z,max-page-size=16384' || (matrix.system == 'win' && '-static -Wl,--no-insert-timestamp' || '') }}
+          SYSTEM: ${{ matrix.system }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          # Only gpSP has something of its own for this processor.
+          if [ "$NAME" = vbam ] && [ "$SYSTEM" = arm64 ]; then SYSTEM=unix; fi
+          tools=()
+          if [ -n "$CLANG" ]; then
+            bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+            tools=("CC=$bin/$CLANG-clang" "CXX=$bin/$CLANG-clang++ -static-libstdc++")
+          fi
+          make -C "source/$PLACE" -j4 "platform=$SYSTEM" "${tools[@]}"
+          core="source/$PLACE/${NAME}_libretro.${{ matrix.ending }}"
+          if [ -n "$CLANG" ]; then
+            "$bin/llvm-strip" --strip-unneeded "$core"
+            "$bin/llvm-readelf" -dlW "$core" | grep -E 'NEEDED|LOAD|TEXTREL'
+          else
+            strip --strip-unneeded "$core"
+            objdump -p "$core" | grep -E 'NEEDED|DLL Name|TEXTREL'
+          fi
+
+      - name: Pack
+        run: |
+          mkdir packed engines
+          cp "source/$PLACE/${NAME}_libretro.${{ matrix.ending }}" packed/
+          cp "source/$LICENCE" packed/LICENSE
+          printf '%s %s, unchanged, as a libretro core for %s\nLicence: GPL-2.0, see LICENSE\nSource: %s/tree/%s\n' \
+            "$NAME" "$VERSION" "${{ matrix.target }}" "$SOURCE" "$COMMIT" > packed/SOURCE.txt
+          touch -d 2000-01-01T00:00:00Z packed/*
+          (cd packed && zip -X -9 "../engines/$NAME-core-$VERSION-${{ matrix.target }}.zip" LICENSE SOURCE.txt "${NAME}_libretro.${{ matrix.ending }}")
+          sha256sum engines/*
+
+      # Why: the GPL asks for the source beside the program.
+      - name: Pack the source
+        if: matrix.target == 'linux-x86_64'
+        run: git -C source archive --format=tar.gz --prefix="$NAME-$VERSION/" -o "$PWD/engines/$NAME-$VERSION-source.tar.gz" HEAD
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.made }}-${{ matrix.target }}
+          path: engines/*
+          if-no-files-found: error
+          retention-days: 5
+
   easyrpg-core:
     name: EasyRPG core (${{ matrix.abi }})
     if: inputs.made == 'easyrpg-core'
@@ -199,7 +286,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [mgba-core, easyrpg-core, glibc-libraries, mkxp-z]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
