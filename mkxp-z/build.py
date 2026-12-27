@@ -141,7 +141,7 @@ SOURCE = Download(
     "a620d2b0b387f2180c3001f0006be84e77f6b19e837cd1d8b66705c2d5e3e482",
 )
 MICROMAMBA = Download(
-    "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64",
+    "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-linux-64",
     "73ffc9f5294c552c6abf3c647a014e3076a19e6dccd01286302e923a1cba9d1d",
 )
 
