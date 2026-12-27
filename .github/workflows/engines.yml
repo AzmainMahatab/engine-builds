@@ -82,7 +82,8 @@ jobs:
         if: matrix.target == 'windows-x86_64'
         run: |
           # Why the define: its files for Windows also need the types of folders.
-          cmake -S source -B build $OPTIONS -DCMAKE_SHARED_LINKER_FLAGS=-static -DCMAKE_C_FLAGS=-DENABLE_DIRECTORIES
+          cmake -S source -B build $OPTIONS '-DCMAKE_SHARED_LINKER_FLAGS=-static -Wl,--no-insert-timestamp' \
+            -DCMAKE_C_FLAGS=-DENABLE_DIRECTORIES
           cmake --build build --target mgba_libretro
           strip --strip-unneeded build/${{ matrix.file }}
           objdump -p build/${{ matrix.file }} | grep 'DLL Name'

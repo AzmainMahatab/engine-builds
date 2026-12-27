@@ -114,7 +114,9 @@ def prepare_vcpkg(folder: Path) -> None:
         run("git", "remote", "add", "origin", VCPKG_URL, cwd=folder)
     fetch = ("git", "fetch", "--quiet", "--depth=1", "origin", VCPKG_COMMIT)
     run(*fetch, cwd=folder)
-    run("git", "checkout", "--quiet", "--detach", VCPKG_COMMIT, cwd=folder)
+    run("git", "checkout", "--quiet", "--force", "--detach", VCPKG_COMMIT, cwd=folder)
+    # Why: the address in vcpkg asks visitors whether they are a bot. The makers also publish the same version.
+    run("git", "apply", RECIPE / "pixman.patch", cwd=folder)
     run(folder / "bootstrap-vcpkg.sh", "-disableMetrics", cwd=folder)
 
 
