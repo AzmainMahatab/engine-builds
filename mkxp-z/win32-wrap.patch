@@ -1,0 +1,33 @@
+A game may name a library with its folder (`System/Some.dll`) or in capital letters. Such a name is no constant of
+Ruby, and asking for it ended the game. The name of a function was changed for the system too, which then did not
+find those that begin with a small letter, such as `timeGetTime`.
+
+--- a/scripts/preload/win32_wrap.rb
++++ b/scripts/preload/win32_wrap.rb
+@@ -343,8 +343,7 @@
+ end
+ 
+ def kappatalize(s)
+-	s[0] = s[0].upcase
+-	return s
++	return s[0].upcase + s[1..-1]
+ end
+ 
+ class Win32API
+@@ -358,13 +357,13 @@
+ 		@func = func
+ 		@called = false
+ 
+-		dll = kappatalize(dll.chomp(".dll"))
++		dll = kappatalize(dll.split(/[\\\/]/).last.sub(/\.dll\z/i, "").downcase)
+ 		func = kappatalize(func)
+ 
+ 		if !System.is_windows? or !NATIVE_ON_WINDOWS
+-			if Win32API_Impl.const_defined?(dll)
++			if Win32API_Impl.constants.include?(dll.to_sym)
+ 				dll_impl = Win32API_Impl.const_get(dll)
+-				if dll_impl.const_defined?(func)
++				if dll_impl.constants.include?(func.to_sym)
+ 					@mkxp_wrap_impl = dll_impl.const_get(func).new
+ 					return
+ 				end

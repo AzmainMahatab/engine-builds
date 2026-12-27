@@ -1,0 +1,22 @@
+diff --git a/src/platform/libretro/ui.cpp b/src/platform/libretro/ui.cpp
+index 822c2c6..f0b4e21 100644
+--- a/src/platform/libretro/ui.cpp
++++ b/src/platform/libretro/ui.cpp
+@@ -471,6 +471,17 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game) {
+ 
+ 	init_easy_rpg();
+ 
++	// Saves only go into the folder of the game when the frontend has no other place for them.
++	const char* save_directory = nullptr;
++	if (LibretroUi::environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_directory) && save_directory) {
++		auto save_fs = FileFinder::Root().Create(FileFinder::MakeCanonical(save_directory, 0));
++		if (!save_fs) {
++			log_cb(RETRO_LOG_ERROR, "Invalid save directory %s\n", save_directory);
++			return false;
++		}
++		FileFinder::SetSaveFilesystem(save_fs);
++	}
++
+ 	Player::Run();
+ 
+ 	return true;

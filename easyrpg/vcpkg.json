@@ -1,0 +1,22 @@
+{
+  "name": "easyrpg-core",
+  "version": "0.8.2",
+  "description": "The libraries of the EasyRPG core. Not there: lhasa, for games in .lzh archives, and another player for MIDI than the one in the engine.",
+  "dependencies": [
+    "expat",
+    "fmt",
+    { "name": "freetype", "default-features": false },
+    { "name": "harfbuzz", "default-features": false, "features": ["freetype"] },
+    "icu",
+    "inih",
+    "libpng",
+    { "name": "libsndfile", "default-features": false },
+    "libvorbis",
+    "libxmp",
+    "mpg123",
+    "nlohmann-json",
+    { "name": "opusfile", "default-features": false },
+    "pixman",
+    "speexdsp"
+  ]
+}

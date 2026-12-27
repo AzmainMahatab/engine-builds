@@ -1,0 +1,18 @@
+In an AppContainer of Windows a program may open a file below folders that it may not look at, such as `C:/Users`.
+Ruby looks at each of them for a link before it takes a library, and `require` failed there.
+
+--- a/file.c
++++ b/file.c
+@@ -4284,7 +4284,11 @@
+                 struct stat sbuf;
+                 int ret;
+                 ret = lstat_without_gvl(RSTRING_PTR(testpath), &sbuf);
+-                if (ret == -1) {
++                if (ret == -1 && errno == EACCES && *unresolved_firstsep) {
++                    /* A folder on the way that cannot be looked at. It is taken for no link. */
++                    sbuf.st_mode = S_IFDIR;
++                }
++                else if (ret == -1) {
+ 		    int e = errno;
+ 		    if (e == ENOENT && !NIL_P(fallback)) {
+ 			if (stat_without_gvl(RSTRING_PTR(fallback), &sbuf) == 0) {
