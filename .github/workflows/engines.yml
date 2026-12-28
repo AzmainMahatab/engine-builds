@@ -340,6 +340,19 @@ jobs:
           prefetch_gnu_tools: ${{ runner.os == 'Linux' }}
           cache_downloads: 'false'
 
+      # Why not a newer Ubuntu: its glibc would keep the program from running on older systems. OpenAL needs C++20's
+      # <format>, which GCC has since 13. Its library is linked in, since those systems have an older one.
+      - name: Install a newer compiler
+        if: runner.os == 'Linux'
+        run: |
+          sudo add-apt-repository --yes ppa:ubuntu-toolchain-r/test
+          sudo apt-get install --yes --no-install-recommends gcc-13 g++-13
+          sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 200 \
+            --slave /usr/bin/g++ g++ /usr/bin/g++-13
+          for name in cc:gcc c++:g++; do sudo ln -sf "/usr/bin/${name#*:}" "/usr/bin/${name%:*}"; done
+          c++ --version
+          echo "LDFLAGS=-static-libstdc++ -static-libgcc" >> "$GITHUB_ENV"
+
       - name: Build the player
         shell: bash
         run: |
@@ -380,6 +393,10 @@ jobs:
       - name: Try it
         shell: bash
         run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            ldd "out/$NAME/krkr2"
+            echo "newest glibc: $(objdump -T "out/$NAME/krkr2" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          fi
           "out/$NAME/krkr2" --version
           "out/$NAME/krkr2" --help > /dev/null
 
