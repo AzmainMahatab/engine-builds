@@ -7,7 +7,7 @@ their own for. The workflow "Engines" is started by hand and makes one of them.
 |---|---|---|---|---|
 | [mGBA](https://github.com/mgba-emu/mgba), as a libretro core | 0.11.0 | MPL-2.0 | Linux and Windows x86_64, Android arm64-v8a and x86_64 | the workflow itself |
 | [gpSP](https://github.com/libretro/gpsp), as a libretro core | commit of 2026-12-27 | GPL-2.0 | the same | the workflow itself |
-| [VBA-M](https://github.com/visualboyadvance-m/visualboyadvance-m), as a libretro core | 2.2.3 | GPL-2.0 | the same | the workflow itself |
+| [VBA-M](https://github.com/visualboyadvance-m/visualboyadvance-m), as a libretro core | 2.2.3 | GPL-2.0 | the same | the workflow itself, with `vbam/save-type.patch` |
 | [EasyRPG Player](https://github.com/EasyRPG/Player), as a libretro core | 0.8.2 | GPL-3.0-or-later | Android arm64-v8a and x86_64 | `easyrpg/` |
 | [mkxp-z](https://github.com/mkxp-z/mkxp-z) | one commit | GPL-2.0-or-later | Linux and Windows x86_64 | `mkxp-z/` |
 | Libraries of glibc for engines made for desktop Linux | see `glibc/packages.json` | see each archive | Android arm64-v8a and x86_64 | `glibc/` |

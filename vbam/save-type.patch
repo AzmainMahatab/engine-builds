@@ -1,0 +1,42 @@
+The core tells its host the memory for saves before the game has written to it.
+
+It finds the kind of memory in the ROM and then overwrote it with "unknown", unless the game is in its own list. The
+host was given no memory at the start, so it could neither load nor keep the saves of such a game.
+
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -321,7 +321,7 @@
+         case RETRO_MEMORY_SAVE_RAM:
+             if ((coreOptions.saveType == GBA_SAVE_EEPROM) | (coreOptions.saveType == GBA_SAVE_EEPROM_SENSOR))
+                 data =  eepromData;
+-            else if ((coreOptions.saveType == GBA_SAVE_SRAM) | (coreOptions.saveType == GBA_SAVE_FLASH))
++            else if (coreOptions.saveType != GBA_SAVE_NONE)
+                 data = flashSaveMemory;
+             break;
+         case RETRO_MEMORY_SYSTEM_RAM:
+@@ -366,8 +366,8 @@
+         switch (id) {
+         case RETRO_MEMORY_SAVE_RAM:
+             if ((coreOptions.saveType == GBA_SAVE_EEPROM) | (coreOptions.saveType == GBA_SAVE_EEPROM_SENSOR))
+-                size = eepromSize;
+-            else if (coreOptions.saveType == GBA_SAVE_FLASH)
++                size = SIZE_EEPROM_8K; // the game shows only later whether it uses all of it
++            else if ((coreOptions.saveType == GBA_SAVE_FLASH) | (coreOptions.saveType == GBA_SAVE_AUTO))
+                 size = g_flashSize;
+             else if (coreOptions.saveType == GBA_SAVE_SRAM)
+                 size = SIZE_SRAM;
+@@ -865,8 +865,13 @@
+     // gameID that starts with 'F' are classic/famicom games
+     coreOptions.mirroringEnable = (buffer[0] == 'F') ? true : false;
+ 
+-    if (!coreOptions.cpuSaveType)
++    if (!coreOptions.cpuSaveType) {
+         flashDetectSaveType(romSize);
++        // Without a mark in the ROM the kind stays open until the game writes.
++        if (coreOptions.saveType != GBA_SAVE_NONE) {
++            coreOptions.cpuSaveType = coreOptions.saveType;
++        }
++    }
+ 
+     coreOptions.saveType = coreOptions.cpuSaveType;
+ 
