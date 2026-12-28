@@ -1,0 +1,23 @@
+B is the button that goes back everywhere, and here it read on. Escape opens the menu of the engine.
+diff --git a/libretro.cpp b/libretro.cpp
+index 536e978..6f0a0c3 100644
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -151,7 +151,7 @@ static void pump_joypad_events(void)
+   static SDL_keysym sym;
+   static int16_t buttons[16] = {0};
+   static const SDLKey bkeys[16] = {
+-    [RETRO_DEVICE_ID_JOYPAD_B]      = SDLK_SPACE,
++    [RETRO_DEVICE_ID_JOYPAD_B]      = SDLK_ESCAPE,
+     [RETRO_DEVICE_ID_JOYPAD_Y]      = SDLK_RCTRL,
+     [RETRO_DEVICE_ID_JOYPAD_SELECT] = SDLK_0,
+     [RETRO_DEVICE_ID_JOYPAD_START]  = SDLK_a,
+@@ -160,7 +160,7 @@ static void pump_joypad_events(void)
+     [RETRO_DEVICE_ID_JOYPAD_LEFT]   = SDLK_LEFT,
+     [RETRO_DEVICE_ID_JOYPAD_RIGHT]  = SDLK_RIGHT,
+     [RETRO_DEVICE_ID_JOYPAD_A]      = SDLK_RETURN,
+-    [RETRO_DEVICE_ID_JOYPAD_X]      = SDLK_ESCAPE,
++    [RETRO_DEVICE_ID_JOYPAD_X]      = SDLK_SPACE,
+     [RETRO_DEVICE_ID_JOYPAD_L]      = SDLK_o,
+     [RETRO_DEVICE_ID_JOYPAD_R]      = SDLK_s,
+     [RETRO_DEVICE_ID_JOYPAD_L2]     = SDLK_PAGEUP,
