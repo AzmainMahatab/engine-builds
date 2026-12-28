@@ -1,0 +1,17 @@
+The arguments were passed on as one, so the engine crashed when it wanted to say what is wrong with a script.
+diff --git a/libretro.cpp b/libretro.cpp
+index 536e978..02c46d3 100644
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -336,8 +336,10 @@ void playVideoAndroid(const char *filename) {}
+ int __android_log_print(int prio, const char *tag, const char *fmt, ...) {
+   va_list va;
+   va_start(va, fmt);
+-  log_cb(RETRO_LOG_INFO, fmt, va);
++  char said[4096];
++  vsnprintf(said, sizeof(said), fmt, va);
+   va_end(va);
++  log_cb(RETRO_LOG_ERROR, "%s\n", said);
+   return 0;
+ }
+ }
