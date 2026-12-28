@@ -189,7 +189,7 @@ impl Game {
         player.render();
         let renderer = <dyn Any>::downcast_mut::<Renderer>(player.renderer_mut())?;
         let mut pixels = renderer.capture_frame()?.into_raw();
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
         Some(pixels)
