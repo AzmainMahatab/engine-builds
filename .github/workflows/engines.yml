@@ -797,7 +797,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           # Not the parts that one job makes for another.
-          pattern: '!(part-*)'
+          pattern: '!part-*'
           path: engines
           merge-multiple: true
 
