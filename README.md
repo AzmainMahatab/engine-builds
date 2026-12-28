@@ -13,6 +13,7 @@ their own for. The workflow "Engines" is started by hand and makes one of them.
 | [mkxp-z as proposed](https://github.com/mkxp-z/mkxp-z/pull/255), as a libretro core | one commit | GPL-3.0-or-later | Android arm64-v8a and x86_64 | the workflow itself |
 | [KrKr2](https://github.com/2468785842/krkr2), for games of KiriKiri | 2.0.0-preview.4 | MIT, with parts under other licences | Linux and Windows x86_64 | the workflow itself |
 | [ONScripter](https://github.com/iyzsong/onscripter-libretro), as a libretro core | 0.3 | GPL-3.0-or-later, with parts under other licences | Android arm64-v8a and x86_64 | `onscripter/` |
+| [Ruffle](https://github.com/ruffle-rs/ruffle), as a libretro core | 0.8.0 | MIT or Apache-2.0 | Android arm64-v8a and x86_64 | `ruffle-core/`, which is the core around it |
 | Libraries of glibc for engines made for desktop Linux | see `glibc/packages.json` | see each archive | Android arm64-v8a and x86_64 | `glibc/` |
 
 Each build is from one exact version, checked by its commit or checksum. The patches used are beside the scripts,

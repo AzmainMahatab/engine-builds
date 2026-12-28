@@ -1,0 +1,22 @@
+[package]
+name = "ruffle_libretro"
+description = "Ruffle as a core of libretro"
+authors = ["The authors of engine-builds"]
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = { workspace = true }
+async-channel = { workspace = true }
+ruffle_core = { path = "../core", features = ["aac", "audio", "default_font", "jpegxr", "lzma", "mp3", "nellymoser"] }
+ruffle_frontend_utils = { path = "../frontend-utils", default-features = false, features = ["fs"] }
+ruffle_render = { path = "../render" }
+ruffle_render_wgpu = { path = "../render/wgpu" }
+ruffle_video_software = { path = "../video/software" }
+tracing-subscriber = { workspace = true }
+url = { workspace = true }
+urlencoding = "2.1.3"

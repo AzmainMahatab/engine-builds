@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, onscripter-core]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, onscripter-core, ruffle-core]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -695,9 +695,93 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  ruffle-core:
+    name: Ruffle core (${{ matrix.abi }})
+    if: inputs.made == 'ruffle-core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SOURCE: https://github.com/ruffle-rs/ruffle
+      COMMIT: cd4cb8f45f144d5a9209f496ee09b60ad136b5b3
+      VERSION: "0.8.0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, target: aarch64-linux-android }
+          - { abi: x86_64, target: x86_64-linux-android }
+    steps:
+      - uses: actions/checkout@v7
+
+      # Why this one and not the newest: another compiler gives another archive from the same source.
+      - name: Install the NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370"
+          echo "NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt --target ${{ matrix.target }}
+          rustup default 1.101.0
+
+      # The core is a program part of its own that is built among those of Ruffle, with the versions that Ruffle has.
+      - name: Source
+        run: |
+          git init --quiet source
+          cd source
+          git fetch --quiet --depth 1 "$SOURCE" "$COMMIT"
+          git checkout --quiet --detach FETCH_HEAD
+          cp -r ../ruffle-core libretro
+          sed -i 's/^    "frontend-utils",$/    "frontend-utils",\n    "libretro",/' Cargo.toml
+          cargo update --workspace
+          git diff Cargo.toml Cargo.lock
+
+      - name: Build
+        working-directory: source
+        run: |
+          tools="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          target=${{ matrix.target }}
+          export "CC_${target//-/_}=$tools/${target}26-clang" "CXX_${target//-/_}=$tools/${target}26-clang++" "AR_${target//-/_}=$tools/llvm-ar"
+          name="$(echo "${target//-/_}" | tr '[:lower:]' '[:upper:]')"
+          export "CARGO_TARGET_${name}_LINKER=$tools/${target}26-clang"
+          export "CARGO_TARGET_${name}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384"
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          cargo fmt -p ruffle_libretro --check
+          cargo clippy --locked --release -p ruffle_libretro --target "$target" -- -D warnings
+          cargo build --locked --release -p ruffle_libretro --target "$target"
+          cp "target/$target/release/libruffle_libretro.so" ../ruffle_libretro.so
+          "$tools/llvm-strip" --strip-unneeded ../ruffle_libretro.so
+          "$tools/llvm-readelf" -hdlW ../ruffle_libretro.so | grep -E 'NEEDED|LOAD|TEXTREL|Machine'
+          ls -l ../ruffle_libretro.so
+
+      - name: Pack
+        run: |
+          mkdir -p packed/licenses engines
+          cp ruffle_libretro.so packed/
+          cp source/LICENSE.md packed/LICENSE.md
+          cp -r ruffle-core packed/source
+          cd source
+          cargo tree --locked -p ruffle_libretro --target ${{ matrix.target }} -e normal --prefix none --format '{p}' | sort -u > ../parts.txt
+          cargo metadata --locked --format-version 1 --filter-platform ${{ matrix.target }} \
+            | jq -r '.packages[] | select(.source != null) | "\(.name) v\(.version)\t\(.manifest_path)"' | while IFS=$'\t' read -r part manifest; do
+              grep -qE "^$part( |$)" ../parts.txt || continue
+              find "$(dirname "$manifest")" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'copyright*' \) \
+                | while read -r text; do cp "$text" "../packed/licenses/${part// v/-}-$(basename "$text")"; done
+            done
+          cd ..
+          ls packed/licenses | wc -l
+          printf 'Ruffle %s as a core of libretro for Android (%s)\nLicence: MIT or Apache-2.0, see LICENSE.md, and licenses for its parts\nSource: %s/tree/%s, with the folder source beside this as libretro\n' \
+            "$VERSION" "${{ matrix.abi }}" "$SOURCE" "$COMMIT" > packed/ABOUT.txt
+          find packed -exec touch --date=2000-01-01T00:00:00Z {} +
+          cd packed && find . -type f | sort | TZ=UTC zip -X -9 -q "../engines/ruffle-core-$VERSION-android-${{ matrix.abi }}.zip" -@
+          ls -l ../engines
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ruffle-core-${{ matrix.abi }}
+          path: engines/*
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, onscripter-core, mkxp-z-ruby, mkxp-z-core]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, onscripter-core, mkxp-z-ruby, mkxp-z-core, ruffle-core]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
