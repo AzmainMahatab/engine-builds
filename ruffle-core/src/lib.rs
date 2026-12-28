@@ -89,9 +89,11 @@ extern "C" fn retro_set_controller_port_device(_: c_uint, _: c_uint) {}
 
 #[unsafe(no_mangle)]
 extern "C" fn retro_init() {
+    // Why without the adapter: OpenGL ES cannot copy out of a buffer, and wgpu calls its other way an error each time.
+    let wanted = "warn,wgpu_hal::gles::adapter=off";
     // An error means that the front end has set one up already.
     let _ = tracing_subscriber::fmt()
-        .with_max_level(tracing_subscriber::filter::LevelFilter::WARN)
+        .with_env_filter(tracing_subscriber::EnvFilter::new(wanted))
         .with_ansi(false)
         .with_writer(std::io::stderr)
         .try_init();
