@@ -557,7 +557,8 @@ jobs:
   mkxp-z-ruby:
     name: mkxp-z core, Ruby
     if: inputs.made == 'mkxp-z-core'
-    runs-on: ubuntu-24.04
+    # Why this one: the program for WebAssembly in older ones does not know what Ruby asks of it.
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     env: &mkxp-z-core
       # The core is proposed to mkxp-z in its pull request 255. This is one commit of it.
@@ -599,6 +600,8 @@ jobs:
             -Dwasi_sdk_path="$PWD/../wasi-sdk" build
           ninja -C build
           meson install -C build --no-rebuild --tags mkxp-z-sandbox
+          # Ruby is built without this when the program for WebAssembly fails, and nobody says so.
+          grep -q asyncify_start_unwind ../ruby/sandbox.wasm
           ls -lR ../ruby | head -20
 
       - uses: actions/upload-artifact@v7
@@ -618,7 +621,7 @@ jobs:
   mkxp-z-core:
     name: mkxp-z core (${{ matrix.abi }})
     needs: mkxp-z-ruby
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     env: *mkxp-z-core
     strategy:
