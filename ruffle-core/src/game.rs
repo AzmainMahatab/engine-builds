@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use ruffle_core::backend::audio::{
@@ -43,6 +44,9 @@ const SHORT_SIDE: u32 = 720;
 /// What every OpenGL ES 3 can draw.
 const LONGEST_SIDE: u32 = 2048;
 
+/// The most time that is made up for by leaving pictures out, so that at least some are drawn on the slowest device.
+const MOST_BEHIND: Duration = Duration::from_millis(100);
+
 /// The font of Android for Japanese, Chinese and Korean. The first in the file is the Japanese one.
 const ANDROID_FONT: &str = "/system/fonts/NotoSansCJK-Regular.ttc";
 const FONT_NAME: &str = "Noto Sans CJK JP";
@@ -55,6 +59,8 @@ pub struct Game {
     size: (u32, u32),
     pointed: Pointed,
     wants_end: Rc<Cell<bool>>,
+    /// How much longer the last pictures took than they are shown.
+    behind: Duration,
 }
 
 /// Where the player points, in pixels of the picture, and what is pressed.
@@ -137,6 +143,7 @@ impl Game {
             size,
             pointed: Pointed::default(),
             wants_end,
+            behind: Duration::ZERO,
         })
     }
 
@@ -176,14 +183,27 @@ impl Game {
     }
 
     /// Goes on by one picture, and returns it as BGRX when it is another than before.
+    ///
+    /// Why some are left out: the front end asks for each in turn, so on a slow device the game and its sound would slow
+    /// down with the pictures.
     pub fn go_on(&mut self, sound: &mut [i16; SAMPLES]) -> Option<Vec<u8>> {
+        let began = Instant::now();
+        let picture = self.next_picture(sound, self.behind.is_zero());
+        let shown_for = Duration::from_secs(1) / FRAMES_PER_SECOND;
+        self.behind = (self.behind + began.elapsed())
+            .saturating_sub(shown_for)
+            .min(MOST_BEHIND);
+        picture
+    }
+
+    fn next_picture(&mut self, sound: &mut [i16; SAMPLES], has_time: bool) -> Option<Vec<u8>> {
         self.executor.run();
         let mut player = lock(&self.player);
         player.tick(FloatDuration::from_secs(1.0 / f64::from(FRAMES_PER_SECOND)));
         if let Some(Mixer { mixer }) = <dyn Any>::downcast_mut(player.audio_mut()) {
             mixer.mix(sound);
         }
-        if !player.needs_render() {
+        if !has_time || !player.needs_render() {
             return None;
         }
         player.render();
