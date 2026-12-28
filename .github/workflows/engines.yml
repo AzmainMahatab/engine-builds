@@ -497,10 +497,10 @@ jobs:
           git checkout --quiet --detach FETCH_HEAD
           curl --fail --silent --show-error --location --retry 5 -o deps.tar.xz "$PARTS"
           echo "$PARTS_SHA256  deps.tar.xz" | sha256sum --check
+          git apply ../onscripter/saves.patch ../onscripter/fonts.patch
           # Unpacks the parts, and fetches the one that is a submodule.
           sh ./update-deps.sh > ../parts.log
           rm deps.tar.xz
-          git apply ../onscripter/saves.patch
 
       # Why: the GPL asks for the source beside the program.
       - name: Pack the source
@@ -525,7 +525,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p packed/licenses engines
-          cp onscripter_libretro.so onscripter/saves.patch packed/
+          cp onscripter_libretro.so onscripter/*.patch packed/
           cp source/COPYING packed/LICENSE
           (
             cd source/deps
@@ -535,7 +535,7 @@ jobs:
             done
           )
           ls packed/licenses
-          printf 'ONScripter core %s, changed by saves.patch, for Android (%s)\nLicence: GPL-3.0-or-later, see LICENSE, and licenses for its parts\nSource: %s/tree/%s\nParts: %s\n' \
+          printf 'ONScripter core %s, changed by saves.patch and fonts.patch, for Android (%s)\nLicence: GPL-3.0-or-later, see LICENSE, and licenses for its parts\nSource: %s/tree/%s\nParts: %s\n' \
             "$VERSION" "${{ matrix.abi }}" "$SOURCE" "$COMMIT" "$PARTS" > packed/SOURCE.txt
           find packed -exec touch -d 2000-01-01T00:00:00Z {} +
           (cd packed && find . -type f | sort | zip -X -9 -@ "../engines/onscripter-core-$VERSION-android-${{ matrix.abi }}.zip")

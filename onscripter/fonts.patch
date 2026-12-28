@@ -1,0 +1,30 @@
+FreeType was built without the format of most fonts for Japanese (OpenType with CFF outlines), and the engine crashes
+when it cannot open its font.
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4b3ca6c..b3a4109 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -23,6 +23,9 @@ set(SOURCES
+   deps/freetype/src/psnames/psnames.c
+   deps/freetype/src/sfnt/sfnt.c
+   deps/freetype/src/truetype/truetype.c
++  deps/freetype/src/cff/cff.c
++  deps/freetype/src/psaux/psaux.c
++  deps/freetype/src/pshinter/pshinter.c
+   deps/freetype/src/raster/raster.c
+   deps/freetype/src/smooth/smooth.c
+   deps/libogg/src/bitwise.c
+diff --git a/deps.overlay/freetype/include/freetype/config/ftmodule.h b/deps.overlay/freetype/include/freetype/config/ftmodule.h
+index 7b972f0..a262181 100644
+--- a/deps.overlay/freetype/include/freetype/config/ftmodule.h
++++ b/deps.overlay/freetype/include/freetype/config/ftmodule.h
+@@ -1,6 +1,9 @@
+ FT_USE_MODULE( FT_Module_Class, psnames_module_class )
+ FT_USE_MODULE( FT_Module_Class, sfnt_module_class )
+ FT_USE_MODULE( FT_Driver_ClassRec, tt_driver_class )
++FT_USE_MODULE( FT_Driver_ClassRec, cff_driver_class )
++FT_USE_MODULE( FT_Module_Class, psaux_module_class )
++FT_USE_MODULE( FT_Module_Class, pshinter_module_class )
+ FT_USE_MODULE( FT_Module_Class, autofit_module_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_raster1_renderer_class )
+ FT_USE_MODULE( FT_Renderer_Class, ft_smooth_renderer_class )
