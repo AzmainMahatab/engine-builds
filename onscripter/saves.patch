@@ -1,0 +1,14 @@
+The core told the engine no folder for saves, so they were written among the files of the game.
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -120,6 +120,10 @@ bool retro_load_game(const struct retro_game_info *game)
+   fill_pathname_basedir(archive_path, game->path, sizeof(archive_path));
+   ons.setArchivePath(archive_path);
+
++  const char *saves = NULL;
++  if (environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &saves) && saves && *saves)
++    ons.setSaveDir(saves);
++
+   if (ons.openScript() != 0) {
+     return false;
+   }

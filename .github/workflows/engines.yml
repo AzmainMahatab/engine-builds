@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, onscripter-core]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -458,9 +458,97 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  onscripter-core:
+    name: ONScripter core (${{ matrix.abi }})
+    if: inputs.made == 'onscripter-core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE: https://github.com/iyzsong/onscripter-libretro
+      COMMIT: ec4ff1842d498faaa844d570becf561d088deea0
+      VERSION: "0.3"
+      # The engine itself and the libraries it needs, as that project publishes them.
+      PARTS: https://github.com/iyzsong/onscripter-libretro/releases/download/v0.2/libretro-onscripter-deps-20240118.tar.xz
+      PARTS_SHA256: 09269ef2262c00d479ac602cb73820081a69d38e2145337c74d23775efde20f2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, bits: aarch64 }
+          - { abi: x86_64, bits: x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+
+      # Why this one and not the newest: another compiler gives another archive from the same source.
+      - name: Install the NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370"
+          echo "NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build zip
+
+      - name: Source
+        run: |
+          git init --quiet source
+          cd source
+          git fetch --quiet --depth 1 "$SOURCE" "$COMMIT"
+          git checkout --quiet --detach FETCH_HEAD
+          curl --fail --silent --show-error --location --retry 5 -o deps.tar.xz "$PARTS"
+          echo "$PARTS_SHA256  deps.tar.xz" | sha256sum --check
+          # Unpacks the parts, and fetches the one that is a submodule.
+          sh ./update-deps.sh > ../parts.log
+          rm deps.tar.xz
+          git apply ../onscripter/saves.patch
+
+      # Why: the GPL asks for the source beside the program.
+      - name: Pack the source
+        if: matrix.abi == 'x86_64'
+        run: |
+          mkdir -p engines
+          tar --create --xz --exclude-vcs --sort=name --mtime=2000-01-01T00:00:00Z --owner=0 --group=0 --numeric-owner \
+            --transform "s,^source,onscripter-core-$VERSION," --file "engines/onscripter-core-$VERSION-source.tar.xz" source
+
+      - name: Build
+        run: |
+          tools="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cmake -S source -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384
+          cmake --build build
+          mv build/onscripter_libretro_android.so onscripter_libretro.so
+          "$tools/llvm-strip" --strip-unneeded onscripter_libretro.so
+          "$tools/llvm-readelf" -hdlW onscripter_libretro.so | grep -E 'NEEDED|LOAD|TEXTREL|Machine'
+
+      - name: Pack
+        run: |
+          mkdir -p packed/licenses engines
+          cp onscripter_libretro.so onscripter/saves.patch packed/
+          cp source/COPYING packed/LICENSE
+          (
+            cd source/deps
+            for part in *; do
+              find "$part" -maxdepth 2 -type f \( -iname 'copying*' -o -iname 'licen[cs]e*' -o -iname 'copyright*' \
+                -o -iname 'ftl.txt' \) | while read -r text; do cp "$text" "../../packed/licenses/${text//\//-}"; done
+            done
+          )
+          ls packed/licenses
+          printf 'ONScripter core %s, changed by saves.patch, for Android (%s)\nLicence: GPL-3.0-or-later, see LICENSE, and licenses for its parts\nSource: %s/tree/%s\nParts: %s\n' \
+            "$VERSION" "${{ matrix.abi }}" "$SOURCE" "$COMMIT" "$PARTS" > packed/SOURCE.txt
+          find packed -exec touch -d 2000-01-01T00:00:00Z {} +
+          (cd packed && find . -type f | sort | zip -X -9 -@ "../engines/onscripter-core-$VERSION-android-${{ matrix.abi }}.zip")
+          sha256sum engines/*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: onscripter-core-${{ matrix.abi }}
+          path: engines/*
+          if-no-files-found: error
+          retention-days: 5
+
   publish:
     name: Publish
-    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, onscripter-core]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
