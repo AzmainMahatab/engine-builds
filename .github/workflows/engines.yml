@@ -317,7 +317,7 @@ jobs:
       COMMIT: b11117b001ac3b36ebfb97f1c35668f6f5681a22
       NAME: krkr2-2.0.0-preview.4-${{ matrix.target }}
       OPTIONS: >-
-        -DBUILD_TOOLS=OFF -DENABLE_TESTS=OFF -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+        -DBUILD_TOOLS=OFF -DENABLE_TESTS=OFF -DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build
     strategy:
       fail-fast: false
       matrix:
