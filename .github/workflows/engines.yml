@@ -742,7 +742,7 @@ jobs:
           name="$(echo "${target//-/_}" | tr '[:lower:]' '[:upper:]')"
           export "CARGO_TARGET_${name}_LINKER=$tools/${target}26-clang"
           export "CARGO_TARGET_${name}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384"
-          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          export BINDGEN_EXTRA_CLANG_ARGS="--target=${target}26 --sysroot=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           cargo fmt -p ruffle_libretro --check
           cargo clippy --locked --release -p ruffle_libretro --target "$target" -- -D warnings
           cargo build --locked --release -p ruffle_libretro --target "$target"

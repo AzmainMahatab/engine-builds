@@ -20,3 +20,6 @@ ruffle_video_software = { path = "../video/software" }
 tracing-subscriber = { workspace = true }
 url = { workspace = true }
 urlencoding = "2.1.3"
+
+[lints]
+workspace = true
