@@ -352,7 +352,10 @@ jobs:
           for name in cc:gcc c++:g++; do sudo ln -sf "/usr/bin/${name#*:}" "/usr/bin/${name%:*}"; done
           c++ --version
           # Why only for the program: a library that is told this names the file in its description, where nobody can use it.
-          echo "LINKED=-static-libstdc++ -static-libgcc" >> "$GITHUB_ENV"
+          # The folder is for the parts that ask for this library by its name, which finds the shared one otherwise.
+          mkdir -p "$RUNNER_TEMP/static"
+          ln -s "$(c++ --print-file-name=libstdc++.a)" "$RUNNER_TEMP/static/libstdc++.a"
+          echo "LINKED=-static-libstdc++ -static-libgcc -L$RUNNER_TEMP/static" >> "$GITHUB_ENV"
 
       # Why: this one comes ready-made for a newer glibc. Only a tool for shaders in HLSL uses it, of which the player has
       # none, and for macOS it is built without it too.
@@ -425,6 +428,8 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             ldd "out/$NAME/krkr2"
             objdump -p "out/$NAME/krkr2" | grep NEEDED
+            # A program that needs it starts only where it is as new as here.
+            if objdump -p "out/$NAME/krkr2" | grep -q "NEEDED.*libstdc++"; then exit 1; fi
             echo "newest glibc: $(objdump -T "out/$NAME/krkr2" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
           fi
           "out/$NAME/krkr2" --version
