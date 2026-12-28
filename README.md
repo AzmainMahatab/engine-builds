@@ -10,6 +10,7 @@ their own for. The workflow "Engines" is started by hand and makes one of them.
 | [VBA-M](https://github.com/visualboyadvance-m/visualboyadvance-m), as a libretro core | 2.2.3 | GPL-2.0 | the same | the workflow itself, with `vbam/save-type.patch` |
 | [EasyRPG Player](https://github.com/EasyRPG/Player), as a libretro core | 0.8.2 | GPL-3.0-or-later | Android arm64-v8a and x86_64 | `easyrpg/` |
 | [mkxp-z](https://github.com/mkxp-z/mkxp-z) | one commit | GPL-2.0-or-later | Linux and Windows x86_64 | `mkxp-z/` |
+| [KrKr2](https://github.com/2468785842/krkr2), for games of KiriKiri | 2.0.0-preview.4 | MIT, with parts under other licences | Linux and Windows x86_64 | the workflow itself |
 | Libraries of glibc for engines made for desktop Linux | see `glibc/packages.json` | see each archive | Android arm64-v8a and x86_64 | `glibc/` |
 
 Each build is from one exact version, checked by its commit or checksum. The patches used are beside the scripts,

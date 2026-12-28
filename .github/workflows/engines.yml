@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -306,9 +306,116 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  krkr2:
+    name: KrKr2 (${{ matrix.target }})
+    if: inputs.made == 'krkr2'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      SOURCE: 2468785842/krkr2
+      VERSION: "2.0.0-preview.4"
+      COMMIT: b11117b001ac3b36ebfb97f1c35668f6f5681a22
+      NAME: krkr2-2.0.0-preview.4-${{ matrix.target }}
+      OPTIONS: >-
+        -DBUILD_TOOLS=OFF -DENABLE_TESTS=OFF -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x86_64, runner: ubuntu-22.04, triplet: x64-linux, preset: linux-release, built: out/linux/release }
+          - { target: windows-x86_64, runner: windows-2022, triplet: x64-windows-static-md, preset: windows-release, built: out/windows/release }
+    steps:
+      # Its own steps for the tools are used below, so it lies where they look for it.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SOURCE }}
+          ref: ${{ env.COMMIT }}
+
+      - uses: ./.github/actions/setup-toolchain
+
+      - uses: ./.github/actions/setup-vcpkg
+        with:
+          vcpkg_root: ${{ github.workspace }}/out/vcpkg-tool
+          triplet: ${{ matrix.triplet }}
+          prefetch_gnu_tools: ${{ runner.os == 'Linux' }}
+          cache_downloads: 'false'
+
+      - name: Build the player
+        shell: bash
+        run: |
+          here="$(pwd)"
+          if [ "$RUNNER_OS" = Windows ]; then here="$(cygpath -m "$here")"; fi
+          cmake --preset ${{ matrix.preset }} $OPTIONS \
+            "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            "-DVCPKG_OVERLAY_TRIPLETS=$here/out/triplets"
+          cmake --build --preset ${{ matrix.preset }} --parallel 4
+
+      - name: Collect it with its licences
+        shell: bash
+        run: |
+          python scripts/package_native_runtime.py ${{ matrix.built }} out/native-packages
+          ls -lR out/native-packages | head -40
+          mkdir -p out/engines out/unpacked
+          cd out/unpacked
+          case "$RUNNER_OS" in
+            Windows) 7z x ../native-packages/*.zip ;;
+            *) for archive in ../native-packages/*.tar.*; do
+                 case "$archive" in *.sha256) ;; *) tar -xf "$archive" ;; esac
+               done ;;
+          esac
+          mv -- * "../$NAME"
+          printf 'KrKr2 %s, built from https://github.com/%s at %s with %s\n' \
+            "$VERSION" "$SOURCE" "$COMMIT" "$OPTIONS" > "../$NAME/built-from.txt"
+
+      # Why: a device need not have them, and a game in a container cannot install them. Microsoft allows passing them on.
+      - name: Add the runtime of the compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $libraries = Get-ChildItem "$env:VCToolsRedistDir\x64" -Recurse -Include msvcp140.dll, msvcp140_*.dll, vcruntime140.dll, vcruntime140_1.dll, vcomp140.dll
+          if ($libraries.Count -lt 5) { throw "only $($libraries.Count) libraries" }
+          Copy-Item $libraries "out/$env:NAME/"
+
+      - name: Try it
+        shell: bash
+        run: |
+          "out/$NAME/krkr2" --version
+          "out/$NAME/krkr2" --help > /dev/null
+
+      - name: Pack it
+        shell: bash
+        run: |
+          cd out
+          case "$RUNNER_OS" in
+            Windows) 7z a -tzip -mx=9 "engines/$NAME.zip" "$NAME" ;;
+            *) XZ_OPT='-9' tar --create --xz --file "engines/$NAME.tar.xz" --sort=name \
+                 --mtime=2000-01-01T00:00:00Z --owner=0 --group=0 --numeric-owner "$NAME" ;;
+          esac
+          ls -l engines
+
+      # Why: the LGPL asks for the source of FFmpeg beside the program. The rest is there so that it can be built again.
+      - name: Pack the source
+        if: runner.os == 'Linux'
+        run: |
+          ls -lS out/vcpkg-tool/downloads | head -60
+          git archive --format=tar --prefix=krkr2/ -o out/krkr2.tar HEAD
+          mkdir -p out/source
+          tar -xf out/krkr2.tar -C out/source
+          cp out/vcpkg-tool/downloads/*[Ff][Ff]mpeg* out/source/
+          XZ_OPT='-6 -T0' tar --create --xz --file "out/engines/krkr2-$VERSION-source.tar.xz" --sort=name \
+            --mtime=2000-01-01T00:00:00Z --owner=0 --group=0 --numeric-owner --directory out/source .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: krkr2-${{ matrix.target }}
+          path: out/engines/*
+          if-no-files-found: error
+          retention-days: 5
+
   publish:
     name: Publish
-    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
