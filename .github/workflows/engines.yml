@@ -365,6 +365,22 @@ jobs:
           [ "$(git diff --name-only -- "$port" | wc -l)" = 2 ]
           echo "CHANGED= and without DirectXShaderCompiler" >> "$GITHUB_ENV"
 
+      # Why: since December 2026 the server sends this one as bzip2 under the name of a gzip. Packed again it is the very
+      # file that vcpkg expects.
+      - name: Get the source of cairo
+        if: runner.os == 'Linux'
+        env:
+          URL: https://gitlab.freedesktop.org/cairo/cairo/-/archive/1.18.4/cairo-1.18.4.tar.gz
+          SHA512: 663e6edf2718e8205e30ba309ac609ced9e88e6e1ec857fc48b345dfce82b044d58ec6b4a2d2b281fba30a659a368625ea7501f8b43fe26c137a7ebffdbaac91
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors -o "$RUNNER_TEMP/cairo" "$URL"
+          file="$VCPKG_ROOT/downloads/cairo-cairo-1.18.4.tar.gz"
+          case "$(file --brief --mime-type "$RUNNER_TEMP/cairo")" in
+            application/x-bzip2) bunzip2 --stdout "$RUNNER_TEMP/cairo" | gzip --no-name -6 > "$file" ;;
+            *) cp "$RUNNER_TEMP/cairo" "$file" ;;
+          esac
+          echo "$SHA512  $file" | sha512sum --check
+
       - name: Build the player
         shell: bash
         run: |
