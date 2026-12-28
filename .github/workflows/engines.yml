@@ -353,6 +353,18 @@ jobs:
           c++ --version
           echo "LDFLAGS=-static-libstdc++ -static-libgcc" >> "$GITHUB_ENV"
 
+      # Why: this one comes ready-made for a newer glibc. Only a tool for shaders in HLSL uses it, of which the player has
+      # none, and for macOS it is built without it too.
+      - name: Leave out the compiler for HLSL
+        if: runner.os == 'Linux'
+        run: |
+          port=vcpkg/ports/sdl3-shadercross
+          sed -i 's/ OR (VCPKG_TARGET_IS_LINUX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")//' "$port/portfile.cmake"
+          sed -i 's/"windows | (linux & x64)"/"windows"/' "$port/vcpkg.json"
+          git diff --stat
+          [ "$(git diff --name-only -- "$port" | wc -l)" = 2 ]
+          echo "CHANGED= and without DirectXShaderCompiler" >> "$GITHUB_ENV"
+
       - name: Build the player
         shell: bash
         run: |
@@ -377,8 +389,8 @@ jobs:
                done ;;
           esac
           mv -- * "../$NAME"
-          printf 'KrKr2 %s, built from https://github.com/%s at %s with %s\n' \
-            "$VERSION" "$SOURCE" "$COMMIT" "$OPTIONS" > "../$NAME/built-from.txt"
+          printf 'KrKr2 %s, built from https://github.com/%s at %s with %s%s\n' \
+            "$VERSION" "$SOURCE" "$COMMIT" "$OPTIONS" "$CHANGED" > "../$NAME/built-from.txt"
 
       # Why: a device need not have them, and a game in a container cannot install them. Microsoft allows passing them on.
       - name: Add the runtime of the compiler
