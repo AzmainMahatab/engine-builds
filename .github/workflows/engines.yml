@@ -351,7 +351,8 @@ jobs:
             --slave /usr/bin/g++ g++ /usr/bin/g++-13
           for name in cc:gcc c++:g++; do sudo ln -sf "/usr/bin/${name#*:}" "/usr/bin/${name%:*}"; done
           c++ --version
-          echo "LDFLAGS=-static-libstdc++ -static-libgcc" >> "$GITHUB_ENV"
+          # Why only for the program: a library that is told this names the file in its description, where nobody can use it.
+          echo "LINKED=-static-libstdc++ -static-libgcc" >> "$GITHUB_ENV"
 
       # Why: this one comes ready-made for a newer glibc. Only a tool for shaders in HLSL uses it, of which the player has
       # none, and for macOS it is built without it too.
@@ -386,7 +387,7 @@ jobs:
         run: |
           here="$(pwd)"
           if [ "$RUNNER_OS" = Windows ]; then here="$(cygpath -m "$here")"; fi
-          cmake --preset ${{ matrix.preset }} $OPTIONS \
+          cmake --preset ${{ matrix.preset }} $OPTIONS ${LINKED:+"-DCMAKE_EXE_LINKER_FLAGS=$LINKED"} \
             "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
             "-DVCPKG_OVERLAY_TRIPLETS=$here/out/triplets"
           cmake --build --preset ${{ matrix.preset }} --parallel 4
@@ -423,6 +424,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             ldd "out/$NAME/krkr2"
+            objdump -p "out/$NAME/krkr2" | grep NEEDED
             echo "newest glibc: $(objdump -T "out/$NAME/krkr2" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
           fi
           "out/$NAME/krkr2" --version
