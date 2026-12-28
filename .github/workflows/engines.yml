@@ -277,6 +277,17 @@ jobs:
           pipx run --spec uv==0.14.0 uv run mkxp-z/build.py \
             --target ${{ matrix.target }} --work "$RUNNER_TEMP/mkxp-z" --output build/engines
 
+      # Why: the GPL asks for the source beside the program. This is what was just built, with its libraries and our
+      # changes, and the recipe.
+      - name: Pack the source
+        run: |
+          archive="$(basename build/engines/*.zip .zip)-source.tar.xz"
+          XZ_OPT='-6 -T0' tar --create --xz --file "build/engines/$archive" --exclude=.git \
+            --sort=name --mtime=2000-01-01T00:00:00Z --owner=0 --group=0 --numeric-owner \
+            --directory "$RUNNER_TEMP/mkxp-z/${{ matrix.target }}" source \
+            --directory "$GITHUB_WORKSPACE" mkxp-z
+          ls -l build/engines
+
       - uses: actions/upload-artifact@v7
         with:
           name: mkxp-z-${{ matrix.target }}
