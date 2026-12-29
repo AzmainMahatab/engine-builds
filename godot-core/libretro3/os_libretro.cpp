@@ -216,11 +216,13 @@ bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
 	return p_feature == "pc" || p_feature == "s3tc";
 }
 
+#if VERSION_MINOR >= 6
 Error OS_Libretro::get_entropy(uint8_t *r_buffer, int p_bytes) {
 	// On Android it is seeded by the system, and cannot fail.
 	arc4random_buf(r_buffer, p_bytes);
 	return OK;
 }
+#endif
 
 void OS_Libretro::set_size(const Size2 &p_size) {
 	window.width = CLAMP(int(p_size.x), 1, LONGEST_SIDE);

@@ -15,7 +15,7 @@ their own for. The workflow "Engines" is started by hand and makes one of them.
 | [KrKr2](https://github.com/2468785842/krkr2), as a libretro core | 2.0.0-preview.5 | MIT, with parts under other licences | Android arm64-v8a and x86_64 | `krkr2-core/`, which is the front around it |
 | [ONScripter](https://github.com/iyzsong/onscripter-libretro), as a libretro core | 0.3 | GPL-3.0-or-later, with parts under other licences | Android arm64-v8a and x86_64 | `onscripter/` |
 | [Ruffle](https://github.com/ruffle-rs/ruffle), as a libretro core | 0.8.0 | MIT or Apache-2.0 | Android arm64-v8a and x86_64 | `ruffle-core/`, which is the core around it |
-| [Godot](https://github.com/godotengine/godot), as a libretro core | 4.2 to 4.8 | MIT, with parts under other licences | Android arm64-v8a and x86_64 | `godot-core/`, which is a platform for it. Draws with Forward+ and Mobile through Vulkan, or with Compatibility through OpenGL ES |
+| [Godot](https://github.com/godotengine/godot), as a libretro core | 3.5, 3.6 and 4.2 to 4.8 | MIT, with parts under other licences | Android arm64-v8a and x86_64 | `godot-core/`, which is a platform for it. Godot 4 draws with Forward+ and Mobile through Vulkan, or with Compatibility through OpenGL ES, and Godot 3 with GLES3 or GLES2 |
 | Libraries of glibc for engines made for desktop Linux | see `glibc/packages.json` | see each archive | Android arm64-v8a and x86_64 | `glibc/` |
 
 Each build is from one exact version, checked by its commit or checksum. The patches used are beside the scripts,

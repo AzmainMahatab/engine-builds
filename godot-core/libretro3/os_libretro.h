@@ -68,7 +68,9 @@ public:
 	// The front end decides when the next picture is due.
 	void add_frame_delay(bool p_can_draw) override {}
 
+#if VERSION_MINOR >= 6
 	Error get_entropy(uint8_t *r_buffer, int p_bytes) override;
+#endif
 	Error shell_open(String p_uri) override { return ERR_UNAVAILABLE; }
 
 	int get_current_video_driver() const override { return video_driver; }
