@@ -1,10 +1,37 @@
 #include "os_libretro.h"
 
-#include "display_server_libretro.h"
-
 #include "core/os/main_loop.h"
+#include "main/main.h"
 
 #include <cstdlib>
+
+namespace {
+constexpr bool UNPACKS_BPTC = GODOT_VERSION_MINOR >= 4;
+} // namespace
+
+std::vector<std::string> OS_Libretro::get_arguments() {
+	return { "--display-driver", "libretro", "--audio-driver", "Libretro", "--rendering-method", "gl_compatibility",
+		"--rendering-driver", "opengl3", "--render-thread", "safe" };
+}
+
+bool OS_Libretro::begin_game() {
+#if GODOT_VERSION_MINOR < 3
+	const bool is_started = Main::start();
+#else
+	const bool is_started = Main::start() == EXIT_SUCCESS;
+#endif
+	if (!is_started || !main_loop) {
+		return false;
+	}
+	main_loop->initialize();
+	return true;
+}
+
+void OS_Libretro::end_game() {
+	if (main_loop) {
+		main_loop->finalize();
+	}
+}
 
 void OS_Libretro::initialize() {
 	OS_Unix::initialize_core();
@@ -27,6 +54,11 @@ void OS_Libretro::delete_main_loop() {
 }
 
 bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
+	if (p_feature == "s3tc" || p_feature == "bptc") {
+		// Why whatever the graphics chip has: many pictures of a game for a computer are in these formats alone. Godot
+		// opens them only where they are supported, and unpacks them itself for a chip that does not know them.
+		return p_feature == "s3tc" || UNPACKS_BPTC;
+	}
 	return p_feature == "system_fonts" || p_feature == "pc" || p_feature == "linux" || p_feature == "linuxbsd";
 }
 

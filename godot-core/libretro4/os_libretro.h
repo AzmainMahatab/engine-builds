@@ -1,11 +1,15 @@
 #pragma once
 
 #include "audio_driver_libretro.h"
+#include "display_server_libretro.h"
 #include "godot_version.h"
 #include "libretro_host.h"
 #include "system_fonts.h"
 
 #include "drivers/unix/os_unix.h"
+
+#include <string>
+#include <vector>
 
 // To a game it is Linux: that is what the games it plays were made for, next to Windows.
 class OS_Libretro : public OS_Unix {
@@ -56,6 +60,11 @@ public:
 	Error shell_open(const String &p_uri) override { return ERR_UNAVAILABLE; }
 #endif
 
+	// What the core of libretro asks of every version.
+	static std::vector<std::string> get_arguments();
+	DisplayServerLibretro &get_window() { return *DisplayServerLibretro::get_singleton(); }
+	bool begin_game();
+	void end_game();
 	void give_sound() { audio_driver.give_sound(); }
 
 	// Why here: before 4.4 nothing else than the platform's own class may say what Godot draws with.

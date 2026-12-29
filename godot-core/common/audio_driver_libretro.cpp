@@ -38,10 +38,10 @@ void AudioDriverLibretro::give_sound() {
 		return;
 	}
 	lock();
-	audio_server_process(FRAMES, mixed.ptr());
+	audio_server_process(FRAMES, mixed.data());
 	unlock();
-	for (uint32_t i = 0; i < mixed.size(); i++) {
+	for (std::size_t i = 0; i < mixed.size(); i++) {
 		samples[i] = mixed[i] >> 16;
 	}
-	libretro::host.samples(samples.ptr(), FRAMES);
+	libretro::host.samples(samples.data(), FRAMES);
 }

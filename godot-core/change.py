@@ -1,9 +1,10 @@
-"""Adds the platform "libretro" to a source tree of Godot 4.2 to 4.8: change.py <folder of Godot>.
+"""Adds the platform "libretro" to a source tree of Godot 3.5, 3.6 or 4.2 to 4.8: change.py <folder of Godot>.
 
 Godot takes a new platform as a folder. Two of its own files name the platforms that they do something for: the one that
 has the functions of OpenGL looked up while the program runs, and the one that adds the part of zstd in assembly.
 
 How to find the fonts of Android is taken from Godot's own platform for Android, whose class needs Java for the rest.
+Godot 3 knows no fonts of the system.
 """
 
 import shutil
@@ -75,10 +76,43 @@ def take_fonts(android: Path, platform: Path) -> None:
     (platform / "system_fonts.cpp").write_text(source, encoding="utf-8", newline="\n")
 
 
-def main() -> None:
-    godot = Path(sys.argv[1])
+def replace_once(file: Path, old: str, new: str) -> None:
+    text = file.read_text(encoding="utf-8")
+    if text.count(old) != 1:
+        sys.exit(f"{file}: expected this once: {old!r}")
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def draw_as_on_android(godot: Path) -> None:
+    """Has the renderers of Godot 3 take the ways that they have for Android, also where the platform is not that one."""
+    for renderer in ("gles2", "gles3"):
+        folder = godot / "drivers" / renderer
+        replace_once(
+            folder / "SCsub",
+            'env.add_source_files(env.drivers_sources, "*.cpp")',
+            'env_android = env.Clone()\nenv_android.Append(CPPDEFINES=["ANDROID_ENABLED"])\n'
+            'env_android.add_source_files(env.drivers_sources, "*.cpp")',
+        )
+        # Why: a chip that has S3TC takes such a picture as it is. Godot's reason against it, a game that was packed for
+        # Android without those pictures, does not hold for one that was packed for a computer.
+        replace_once(
+            folder / f"rasterizer_storage_{renderer}.cpp",
+            "#if defined(ANDROID_ENABLED) || defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
+            "#if defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
+        )
+
+
+def change_three(godot: Path) -> None:
+    draw_as_on_android(godot)
+    replace_once(
+        godot / "core" / "SCsub",
+        '["android", "iphone", "osx", "server", "x11"]',
+        '["android", "iphone", "libretro", "osx", "server", "x11"]',
+    )
+
+
+def change_four(godot: Path) -> None:
     platform = godot / "platform" / "libretro"
-    shutil.copytree(Path(__file__).parent / "libretro", platform)
     take_fonts(godot / "platform" / "android", platform)
     lookup = godot / "drivers" / "gl_context" / "SCsub"
     add_platform(lookup, '["macos", "windows", "linuxbsd"]')
@@ -90,6 +124,17 @@ def main() -> None:
         '["android", "ios", "linuxbsd", "macos", "windows"]',
         '["android", "ios", "linuxbsd", "macos"]',
     )
+
+
+
+def main() -> None:
+    godot = Path(sys.argv[1])
+    here = Path(__file__).parent
+    major = "3" if "major = 3\n" in (godot / "version.py").read_text(encoding="utf-8") else "4"
+    platform = godot / "platform" / "libretro"
+    shutil.copytree(here / f"libretro{major}", platform)
+    shutil.copytree(here / "common", platform, dirs_exist_ok=True)
+    {"3": change_three, "4": change_four}[major](godot)
 
 
 if __name__ == "__main__":

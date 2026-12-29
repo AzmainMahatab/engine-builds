@@ -31,10 +31,6 @@ namespace {
 const Size2i SCREEN(1280, 720);
 constexpr int LONGEST_SIDE = 4096;
 
-// As long as on a computer.
-constexpr uint64_t DOUBLE_CLICK_MS = 400;
-constexpr float DOUBLE_CLICK_DISTANCE = 5;
-
 // A game that asks for a small window and stretches what it shows gets a larger one, for sharper edges and letters.
 Size2i enlarged(const Size2i &p_size) {
 	if (String(GLOBAL_GET("display/window/stretch/mode")) == "disabled" || p_size.x < 1 || p_size.y < 1) {
@@ -62,16 +58,6 @@ constexpr JoyButton GAMEPAD[] = {
 	JoyButton::LEFT_STICK,
 	JoyButton::RIGHT_STICK,
 };
-
-float axis(unsigned p_index, unsigned p_id) {
-	return CLAMP(host.input(DEVICE_ANALOG, p_index, p_id) / 32767.0f, -1.0f, 1.0f);
-}
-
-// A front end that knows no pressure tells only whether it is held.
-float trigger(unsigned p_button) {
-	const float pressure = axis(ANALOG_BUTTONS, p_button);
-	return pressure > 0 ? pressure : float(host.input(DEVICE_JOYPAD, 0, p_button) != 0);
-}
 
 // From the number of libretro, which is that of SDL 1.
 Key key_of(unsigned p_key) {
@@ -325,10 +311,7 @@ void DisplayServerLibretro::press_key(bool p_is_down, unsigned p_key, char32_t p
 }
 
 void DisplayServerLibretro::read_mouse() {
-	const auto place = [](unsigned p_id, int p_length) {
-		return (host.input(DEVICE_POINTER, 0, p_id) + 32767) / 65534.0f * p_length;
-	};
-	const Point2 position(place(POINTER_X, window_size.x), place(POINTER_Y, window_size.y));
+	const Point2 position = Point2(host.pointer(POINTER_X), host.pointer(POINTER_Y)) * window_size;
 	if (position != mouse_position) {
 		Ref<InputEventMouseMotion> event;
 		event.instantiate();
@@ -381,16 +364,9 @@ void DisplayServerLibretro::read_mouse_button(MouseButton p_button, bool p_is_do
 
 void DisplayServerLibretro::read_gamepad() {
 	Input *input = Input::get_singleton();
-	bool is_used = false;
-	for (unsigned button = 0; button < std::size(GAMEPAD); button++) {
-		is_used |= host.input(DEVICE_JOYPAD, 0, button) != 0;
-	}
-	for (const unsigned stick : { ANALOG_LEFT, ANALOG_RIGHT }) {
-		is_used |= host.input(DEVICE_ANALOG, stick, ANALOG_X) || host.input(DEVICE_ANALOG, stick, ANALOG_Y);
-	}
 	// Why not from the start: many games show the buttons of a gamepad, and take no mouse, as soon as there is one.
 	if (!has_gamepad) {
-		if (!is_used) {
+		if (!host.is_gamepad_used()) {
 			return;
 		}
 		has_gamepad = true;
@@ -401,12 +377,12 @@ void DisplayServerLibretro::read_gamepad() {
 			input->joy_button(0, GAMEPAD[button], host.input(DEVICE_JOYPAD, 0, button));
 		}
 	}
-	input->joy_axis(0, JoyAxis::LEFT_X, axis(ANALOG_LEFT, ANALOG_X));
-	input->joy_axis(0, JoyAxis::LEFT_Y, axis(ANALOG_LEFT, ANALOG_Y));
-	input->joy_axis(0, JoyAxis::RIGHT_X, axis(ANALOG_RIGHT, ANALOG_X));
-	input->joy_axis(0, JoyAxis::RIGHT_Y, axis(ANALOG_RIGHT, ANALOG_Y));
-	input->joy_axis(0, JoyAxis::TRIGGER_LEFT, trigger(JOYPAD_L2));
-	input->joy_axis(0, JoyAxis::TRIGGER_RIGHT, trigger(JOYPAD_R2));
+	input->joy_axis(0, JoyAxis::LEFT_X, host.axis(ANALOG_LEFT, ANALOG_X));
+	input->joy_axis(0, JoyAxis::LEFT_Y, host.axis(ANALOG_LEFT, ANALOG_Y));
+	input->joy_axis(0, JoyAxis::RIGHT_X, host.axis(ANALOG_RIGHT, ANALOG_X));
+	input->joy_axis(0, JoyAxis::RIGHT_Y, host.axis(ANALOG_RIGHT, ANALOG_Y));
+	input->joy_axis(0, JoyAxis::TRIGGER_LEFT, host.trigger(JOYPAD_L2));
+	input->joy_axis(0, JoyAxis::TRIGGER_RIGHT, host.trigger(JOYPAD_R2));
 }
 
 void DisplayServerLibretro::process_events() {

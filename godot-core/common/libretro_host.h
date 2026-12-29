@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -24,6 +25,7 @@ constexpr unsigned POINTER_Y = 1;
 constexpr unsigned POINTER_PRESSED = 2;
 constexpr unsigned JOYPAD_L2 = 12;
 constexpr unsigned JOYPAD_R2 = 13;
+constexpr unsigned JOYPAD_BUTTONS = 16;
 
 constexpr unsigned SHUTDOWN = 7;
 constexpr unsigned GET_SYSTEM_DIRECTORY = 9;
@@ -108,10 +110,44 @@ struct Host {
 	std::int16_t input(unsigned p_device, unsigned p_index, unsigned p_id) const {
 		return input_state(0, p_device, p_index, p_id);
 	}
+
+	// From -1 to 1.
+	float axis(unsigned p_index, unsigned p_id) const {
+		return std::clamp(input(DEVICE_ANALOG, p_index, p_id) / 32767.0f, -1.0f, 1.0f);
+	}
+
+	// A front end that knows no pressure tells only whether it is held.
+	float trigger(unsigned p_button) const {
+		const float pressure = axis(ANALOG_BUTTONS, p_button);
+		return pressure > 0 ? pressure : float(input(DEVICE_JOYPAD, 0, p_button) != 0);
+	}
+
+	bool is_gamepad_used() const {
+		for (unsigned button = 0; button < JOYPAD_BUTTONS; button++) {
+			if (input(DEVICE_JOYPAD, 0, button)) {
+				return true;
+			}
+		}
+		for (const unsigned stick : { ANALOG_LEFT, ANALOG_RIGHT }) {
+			if (input(DEVICE_ANALOG, stick, ANALOG_X) || input(DEVICE_ANALOG, stick, ANALOG_Y)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// From 0 to 1, as a part of the window.
+	float pointer(unsigned p_id) const {
+		return (input(DEVICE_POINTER, 0, p_id) + 32767) / 65534.0f;
+	}
 };
 
 constexpr unsigned FRAMES_PER_SECOND = 60;
 constexpr unsigned SAMPLE_RATE = 48000;
+
+// As long as on a computer.
+constexpr std::uint64_t DOUBLE_CLICK_MS = 400;
+constexpr float DOUBLE_CLICK_DISTANCE = 5;
 
 // What Godot is told, before its own start, about where things belong.
 struct Folders {

@@ -1,12 +1,10 @@
 // Godot as a core of libretro. It plays the game in a folder, which is given itself or by any file in it, and keeps no
 // states. One game for each process: Godot cannot start twice.
 
-#include "display_server_libretro.h"
 #include "godot_version.h"
 #include "libretro_host.h"
 #include "os_libretro.h"
 
-#include "core/os/main_loop.h"
 #include "main/main.h"
 
 #include <algorithm>
@@ -106,8 +104,7 @@ void start_godot() {
 		std::fprintf(stderr, "there is no game of Godot in %s\n", game.c_str());
 		return;
 	}
-	for (const char *argument : { "--display-driver", "libretro", "--audio-driver", "Libretro", "--rendering-method",
-				 "gl_compatibility", "--rendering-driver", "opengl3", "--render-thread", "safe" }) {
+	for (const std::string &argument : OS_Libretro::get_arguments()) {
 		arguments.push_back(argument);
 	}
 	std::vector<char *> given;
@@ -120,22 +117,16 @@ void start_godot() {
 		return;
 	}
 	is_set_up = true;
-#if GODOT_VERSION_MINOR < 3
-	const bool is_started = Main::start();
-#else
-	const bool is_started = Main::start() == EXIT_SUCCESS;
-#endif
-	if (!is_started || !os->get_main_loop()) {
+	if (!os->begin_game()) {
 		std::fprintf(stderr, "Godot could not start the game\n");
 		return;
 	}
-	os->get_main_loop()->initialize();
 	state = State::PLAYING;
 }
 
 // Whether the game goes on.
 bool go_on() {
-	DisplayServerLibretro::get_singleton()->process_events();
+	os->get_window().process_events();
 	return !Main::iteration();
 }
 
@@ -143,22 +134,20 @@ bool go_on() {
 void stop_godot() {
 	if (state == State::PLAYING) {
 		// Many games save when their window is closed.
-		DisplayServerLibretro::get_singleton()->ask_to_close();
+		os->get_window().ask_to_close();
 		go_on();
 	}
 	state = State::OVER;
 	if (!std::exchange(is_set_up, false)) {
 		return;
 	}
-	if (os->get_main_loop()) {
-		os->get_main_loop()->finalize();
-	}
+	os->end_game();
 	Main::cleanup();
 }
 
 void take_key(bool p_is_down, unsigned p_key, std::uint32_t p_character, std::uint16_t) {
 	if (state == State::PLAYING) {
-		DisplayServerLibretro::get_singleton()->press_key(p_is_down, p_key, p_character);
+		os->get_window().press_key(p_is_down, p_key, p_character);
 	}
 }
 
@@ -293,7 +282,7 @@ CORE void retro_run() {
 		return;
 	}
 	os->give_sound();
-	DisplayServerLibretro::get_singleton()->show();
+	os->get_window().show();
 }
 
 // For a front end that says nothing about its context before.
