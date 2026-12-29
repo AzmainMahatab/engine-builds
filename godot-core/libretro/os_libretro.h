@@ -50,7 +50,11 @@ public:
 
 	Error get_entropy(uint8_t *r_buffer, int p_bytes) override;
 	void alert(const String &p_alert, const String &p_title = "ALERT!") override;
+#if GODOT_VERSION_MINOR < 3
+	Error shell_open(String p_uri) override { return ERR_UNAVAILABLE; }
+#else
 	Error shell_open(const String &p_uri) override { return ERR_UNAVAILABLE; }
+#endif
 
 	void give_sound() { audio_driver.give_sound(); }
 

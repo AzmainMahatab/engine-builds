@@ -28,6 +28,11 @@
 using DisplayServerEnums = DisplayServer;
 #endif
 
+// Before 4.5 only classes that scripts know were told apart by name.
+#ifndef GDSOFTCLASS
+#define GDSOFTCLASS(m_class, m_inherits) static_assert(true)
+#endif
+
 // The parameters of a function that makes a window which say whose it is.
 #if GODOT_VERSION_MINOR < 3
 #define LIBRETRO_WINDOW_OF_NOBODY

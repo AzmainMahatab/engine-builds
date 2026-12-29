@@ -17,7 +17,7 @@ using namespace libretro;
 namespace {
 
 // Why not larger: the front end reads each picture back from the graphics chip.
-constexpr Size2i SCREEN(1280, 720);
+const Size2i SCREEN(1280, 720);
 constexpr int LONGEST_SIDE = 4096;
 
 // As long as on a computer.
@@ -247,9 +247,11 @@ void DisplayServerLibretro::read_mouse() {
 		event->set_position(position);
 		event->set_global_position(position);
 		event->set_relative(position - mouse_position);
-		event->set_relative_screen_position(position - mouse_position);
 		event->set_velocity(Input::get_singleton()->get_last_mouse_velocity());
+#if GODOT_VERSION_MINOR >= 3
+		event->set_relative_screen_position(position - mouse_position);
 		event->set_screen_velocity(event->get_velocity());
+#endif
 		event->set_button_mask(mouse_buttons);
 		event->set_pressure(mouse_buttons.has_flag(MouseButtonMask::LEFT) ? 1 : 0);
 		mouse_position = position;
