@@ -11,7 +11,7 @@ their own for. The workflow "Engines" is started by hand and makes one of them.
 | [EasyRPG Player](https://github.com/EasyRPG/Player), as a libretro core | 0.8.2 | GPL-3.0-or-later | Android arm64-v8a and x86_64 | `easyrpg/` |
 | [mkxp-z](https://github.com/mkxp-z/mkxp-z) | one commit | GPL-2.0-or-later | Linux and Windows x86_64 | `mkxp-z/` |
 | [mkxp-z as proposed](https://github.com/mkxp-z/mkxp-z/pull/255), as a libretro core | one commit | GPL-3.0-or-later | Android arm64-v8a and x86_64 | the workflow itself |
-| [KrKr2](https://github.com/2468785842/krkr2), for games of KiriKiri | 2.0.0-preview.4 | MIT, with parts under other licences | Linux and Windows x86_64 | the workflow itself |
+| [KrKr2](https://github.com/2468785842/krkr2), for games of KiriKiri | 2.0.0-preview.5 | MIT, with parts under other licences | Linux and Windows x86_64 | the workflow itself |
 | [KrKr2](https://github.com/2468785842/krkr2), as a libretro core | 2.0.0-preview.5 | MIT, with parts under other licences | Android arm64-v8a and x86_64 | `krkr2-core/`, which is the front around it |
 | [ONScripter](https://github.com/iyzsong/onscripter-libretro), as a libretro core | 0.3 | GPL-3.0-or-later, with parts under other licences | Android arm64-v8a and x86_64 | `onscripter/` |
 | [Ruffle](https://github.com/ruffle-rs/ruffle), as a libretro core | 0.8.0 | MIT or Apache-2.0 | Android arm64-v8a and x86_64 | `ruffle-core/`, which is the core around it |

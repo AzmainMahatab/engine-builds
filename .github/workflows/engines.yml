@@ -313,9 +313,9 @@ jobs:
     timeout-minutes: 240
     env:
       SOURCE: 2468785842/krkr2
-      VERSION: "2.0.0-preview.4"
-      COMMIT: b11117b001ac3b36ebfb97f1c35668f6f5681a22
-      NAME: krkr2-2.0.0-preview.4-${{ matrix.target }}
+      VERSION: "2.0.0-preview.5"
+      COMMIT: bb5524b7d530436361e6cd0d5f4b599a072d9b9c
+      NAME: krkr2-2.0.0-preview.5-${{ matrix.target }}
       OPTIONS: >-
         -DBUILD_TOOLS=OFF -DENABLE_TESTS=OFF -DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build
     strategy:
