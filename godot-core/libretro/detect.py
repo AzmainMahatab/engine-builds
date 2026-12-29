@@ -25,12 +25,16 @@ def get_opts() -> list:
     return []
 
 
+def has_window_of_its_own() -> bool:
+    return os.path.exists("drivers/vulkan/rendering_context_driver_vulkan.h")
+
+
 def get_flags() -> list:
     flags = {
+        # Why not in 4.2: it asks Vulkan for a window in another way, which this platform has no answer to.
+        "vulkan": has_window_of_its_own(),
         "arch": "arm64",
         "target": "template_release",
-        # The front end gives a context of OpenGL ES, and nothing else to draw with.
-        "vulkan": False,
         "opengl3": True,
         "accesskit": False,
         "sdl": False,
@@ -75,4 +79,6 @@ def configure(env: "SConsEnvironment") -> None:
 
     env.Prepend(CPPPATH=["#platform/libretro"])
     env.Append(CPPDEFINES=["LIBRETRO_ENABLED", "UNIX_ENABLED", "GLES3_ENABLED", ("_FILE_OFFSET_BITS", 64)])
+    if env["vulkan"]:
+        env.AppendUnique(CPPDEFINES=["VULKAN_ENABLED", "RD_ENABLED"])
     env.Append(LIBS=["log", "dl", "m"])

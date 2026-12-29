@@ -7,6 +7,7 @@ files = [
     "display_server_libretro.cpp",
     "os_libretro.cpp",
     "system_fonts.cpp",
+    "vulkan_window_libretro.cpp",
 ]
 
 env.add_shared_library("#bin/godot_libretro", [env.SharedObject(file) for file in files], redirect_build_objects=False)

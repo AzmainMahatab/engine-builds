@@ -30,8 +30,10 @@ constexpr unsigned GET_SYSTEM_DIRECTORY = 9;
 constexpr unsigned SET_PIXEL_FORMAT = 10;
 constexpr unsigned SET_KEYBOARD_CALLBACK = 12;
 constexpr unsigned SET_HW_RENDER = 14;
+constexpr unsigned GET_VARIABLE = 15;
 constexpr unsigned GET_SAVE_DIRECTORY = 31;
 constexpr unsigned SET_SYSTEM_AV_INFO = 32;
+constexpr unsigned SET_CORE_OPTIONS = 53;
 
 constexpr int PIXELS_XRGB8888 = 1;
 constexpr unsigned CONTEXT_OPENGL_ES_3 = 4;
@@ -61,6 +63,24 @@ struct Graphics {
 	bool cache_context;
 	void (*context_destroy)();
 	bool debug_context;
+};
+
+struct Variable {
+	const char *key;
+	const char *value;
+};
+
+struct OptionValue {
+	const char *value;
+	const char *label;
+};
+
+struct CoreOption {
+	const char *key;
+	const char *title;
+	const char *about;
+	OptionValue values[128];
+	const char *usual;
 };
 
 struct Geometry {
@@ -104,6 +124,9 @@ inline Host &host = *new Host;
 
 // Why a function of its own: a picture can be larger than the ones before, and then the front end has to make room.
 void announce_size(unsigned p_width, unsigned p_height);
+
+// By the name that Godot has for it, or "automatic".
+const char *chosen_renderer();
 
 } // namespace libretro
 

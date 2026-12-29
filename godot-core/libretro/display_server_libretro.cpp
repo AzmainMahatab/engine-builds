@@ -3,14 +3,20 @@
 #include "libretro_host.h"
 #include "platform_egl.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_event.h"
 #include "core/os/os.h"
 #include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/gles3/storage/texture_storage.h"
+#ifdef VULKAN_ENABLED
+#include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "servers/rendering/rendering_device.h"
+#endif
 
 #include <iterator>
+#include <utility>
 
 using namespace libretro;
 
@@ -148,6 +154,30 @@ Key key_of(unsigned p_key) {
 	}
 }
 
+#ifdef VULKAN_ENABLED
+const char *COMPATIBILITY = "gl_compatibility";
+
+void tell_godot(const String &p_method, const String &p_driver) {
+#if GODOT_VERSION_MINOR < 7
+	OS::get_singleton()->set_current_rendering_method(p_method);
+	OS::get_singleton()->set_current_rendering_driver_name(p_driver);
+#else
+	OS::get_singleton()->set_current_rendering_method(p_method, OS::RENDERING_SOURCE_FALLBACK);
+	OS::get_singleton()->set_current_rendering_driver_name(p_driver, OS::RENDERING_SOURCE_FALLBACK);
+#endif
+}
+
+// The way of drawing that the player chose, or the one that Godot itself takes for this game on a phone.
+String wanted_method() {
+	const String chosen = chosen_renderer();
+	if (chosen != "automatic") {
+		return chosen;
+	}
+	const String made_for = GLOBAL_GET("rendering/renderer/rendering_method");
+	return made_for == COMPATIBILITY ? made_for : String(GLOBAL_GET("rendering/renderer/rendering_method.mobile"));
+}
+#endif
+
 } // namespace
 
 void DisplayServerLibretro::register_libretro_driver() {
@@ -167,10 +197,63 @@ DisplayServerLibretro::DisplayServerLibretro(DisplayServerEnums::WindowMode p_mo
 		window_mode(p_mode) {
 	set_size(enlarged(p_resolution));
 	Input::get_singleton()->set_event_dispatch_function(dispatch);
+	// Why not beside the saves, where Godot has it otherwise: it is made again for each graphics chip.
+	Engine::get_singleton()->set_shader_cache_path(OS::get_singleton()->get_cache_path());
+#ifdef VULKAN_ENABLED
+	const String method = wanted_method();
+	if (method != COMPATIBILITY) {
+		if (draw_with_vulkan(method)) {
+			return;
+		}
+		stop_vulkan();
+		WARN_PRINT("This device cannot draw the game with Vulkan, so it is drawn with OpenGL ES.");
+	}
+#endif
+	draw_with_opengl();
+}
+
+DisplayServerLibretro::~DisplayServerLibretro() {
+#ifdef VULKAN_ENABLED
+	stop_vulkan();
+#endif
+}
+
+void DisplayServerLibretro::draw_with_opengl() {
 	// Why: Godot looks each function of OpenGL up with this one, and the front end knows them all.
 	eglGetProcAddress = reinterpret_cast<PFNEGLGETPROCADDRESSPROC>(host.graphics.get_proc_address);
 	RasterizerGLES3::make_current(false);
 }
+
+#ifdef VULKAN_ENABLED
+bool DisplayServerLibretro::draw_with_vulkan(const String &p_method) {
+	vulkan_window = memnew(RenderingContextDriverVulkanLibretro);
+	if (vulkan_window->initialize() != OK || vulkan_window->window_create(DisplayServerEnums::MAIN_WINDOW_ID, nullptr) != OK) {
+		return false;
+	}
+	vulkan_window->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
+	// Why before the device: it looks at both to know what it is for.
+	tell_godot(p_method, "vulkan");
+	rendering_device = memnew(RenderingDevice);
+	if (rendering_device->initialize(vulkan_window, DisplayServerEnums::MAIN_WINDOW_ID) != OK ||
+			rendering_device->screen_create(DisplayServerEnums::MAIN_WINDOW_ID) != OK) {
+		tell_godot(COMPATIBILITY, "opengl3");
+		return false;
+	}
+	RendererCompositorRD::make_current();
+	return true;
+}
+
+void DisplayServerLibretro::stop_vulkan() {
+	if (rendering_device) {
+		memdelete(rendering_device);
+		rendering_device = nullptr;
+	}
+	if (vulkan_window) {
+		memdelete(vulkan_window);
+		vulkan_window = nullptr;
+	}
+}
+#endif
 
 void DisplayServerLibretro::dispatch(const Ref<InputEvent> &p_event) {
 	const Callable &callback = get_singleton()->input_event;
@@ -182,6 +265,11 @@ void DisplayServerLibretro::dispatch(const Ref<InputEvent> &p_event) {
 void DisplayServerLibretro::set_size(const Size2i &p_size) {
 	window_size = p_size.clamp(Size2i(1, 1), Size2i(LONGEST_SIDE, LONGEST_SIDE));
 	announce_size(window_size.x, window_size.y);
+#ifdef VULKAN_ENABLED
+	if (vulkan_window) {
+		vulkan_window->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
+	}
+#endif
 }
 
 void DisplayServerLibretro::window_set_size(const Size2i p_size, DisplayServerEnums::WindowID p_window) {
@@ -333,8 +421,15 @@ void DisplayServerLibretro::ask_to_close() {
 	}
 }
 
-bool DisplayServerLibretro::take_drawn() {
-	const bool drawn = has_drawn;
-	has_drawn = false;
-	return drawn;
+void DisplayServerLibretro::show() {
+#ifdef VULKAN_ENABLED
+	if (vulkan_window) {
+		const Finished finished = take_finished();
+		host.video(finished.rows, finished.width, finished.height, finished.pitch);
+		return;
+	}
+#endif
+	// Why without rows: a game that shows the same again is not drawn again.
+	const void *drawn_by_chip = reinterpret_cast<const void *>(-1);
+	host.video(std::exchange(has_drawn, false) ? drawn_by_chip : nullptr, window_size.x, window_size.y, 0);
 }

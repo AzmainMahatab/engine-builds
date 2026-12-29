@@ -171,7 +171,34 @@ bool folder_from_host(unsigned p_question, std::string &r_folder) {
 	return true;
 }
 
+#ifdef VULKAN_ENABLED
+constexpr const char *RENDERER = "godot_renderer";
+
+void offer_renderers() {
+	static CoreOption options[] = {
+		{ RENDERER, "Renderer",
+				"What the game is drawn with. Automatic takes what Godot takes for this game on a phone. It counts from the next start of the game.",
+				{
+						{ "automatic", "Automatic" },
+						{ "forward_plus", "Forward+ (most effects, slowest)" },
+						{ "mobile", "Mobile" },
+						{ "gl_compatibility", "Compatibility (fewest effects, fastest)" },
+				},
+				"automatic" },
+		{},
+	};
+	host.environment(SET_CORE_OPTIONS, options);
+}
+#endif
+
 } // namespace
+
+#ifdef VULKAN_ENABLED
+const char *libretro::chosen_renderer() {
+	Variable asked = { RENDERER, nullptr };
+	return host.environment(GET_VARIABLE, &asked) && asked.value ? asked.value : "automatic";
+}
+#endif
 
 void libretro::announce_size(unsigned p_width, unsigned p_height) {
 	size = { p_width, p_height };
@@ -192,6 +219,9 @@ CORE unsigned retro_api_version() {
 }
 CORE void retro_set_environment(Environment p_given) {
 	host.environment = p_given;
+#ifdef VULKAN_ENABLED
+	offer_renderers();
+#endif
 }
 CORE void retro_set_video_refresh(Video p_given) {
 	host.video = p_given;
@@ -263,9 +293,7 @@ CORE void retro_run() {
 		return;
 	}
 	os->give_sound();
-	// Why without rows: a game that shows the same again is not drawn again.
-	const void *drawn_by_chip = reinterpret_cast<const void *>(-1);
-	host.video(DisplayServerLibretro::get_singleton()->take_drawn() ? drawn_by_chip : nullptr, size.width, size.height, 0);
+	DisplayServerLibretro::get_singleton()->show();
 }
 
 // For a front end that says nothing about its context before.

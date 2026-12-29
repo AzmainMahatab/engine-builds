@@ -1,9 +1,13 @@
 #pragma once
 
 #include "godot_version.h"
+#include "libretro_host.h"
+#include "vulkan_window_libretro.h"
 
 #include "core/input/input_enums.h"
 #include "core/templates/hash_set.h"
+
+class RenderingDevice;
 
 // One window without a system for it: what is drawn goes to the front end, and input comes from there.
 // Why it builds on the headless one: whatever a window needs a desktop for does nothing there either.
@@ -34,6 +38,15 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 	bool has_gamepad = false;
 	bool has_drawn = false;
 
+#ifdef VULKAN_ENABLED
+	RenderingContextDriverVulkanLibretro *vulkan_window = nullptr;
+	RenderingDevice *rendering_device = nullptr;
+
+	bool draw_with_vulkan(const String &p_method);
+	void stop_vulkan();
+#endif
+	void draw_with_opengl();
+
 	static Vector<String> get_rendering_drivers();
 	static DisplayServer *create(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, LIBRETRO_WINDOW_OF_NOBODY Error &r_error);
 	static void dispatch(const Ref<InputEvent> &p_event);
@@ -49,8 +62,8 @@ public:
 
 	void press_key(bool p_is_down, unsigned p_key, char32_t p_character);
 	void ask_to_close();
-	// Whether there is a new picture since the last time.
-	bool take_drawn();
+	// Gives the front end what was drawn since the last time.
+	void show();
 
 	bool has_feature(DisplayServerEnums::Feature p_feature) const override { return p_feature == DisplayServerEnums::FEATURE_MOUSE; }
 	String get_name() const override { return "libretro"; }
@@ -86,4 +99,5 @@ public:
 	void process_events() override;
 
 	DisplayServerLibretro(DisplayServerEnums::WindowMode p_mode, const Size2i &p_resolution);
+	~DisplayServerLibretro() override;
 };
