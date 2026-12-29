@@ -2,11 +2,11 @@
 // states. One game for each process: Godot cannot start twice.
 
 #include "display_server_libretro.h"
+#include "godot_version.h"
 #include "libretro_host.h"
 #include "os_libretro.h"
 
 #include "core/os/main_loop.h"
-#include "core/version.h"
 #include "main/main.h"
 
 #include <algorithm>
@@ -120,7 +120,12 @@ void start_godot() {
 		return;
 	}
 	is_set_up = true;
-	if (Main::start() != EXIT_SUCCESS || !os->get_main_loop()) {
+#if GODOT_VERSION_MINOR < 3
+	const bool is_started = Main::start();
+#else
+	const bool is_started = Main::start() == EXIT_SUCCESS;
+#endif
+	if (!is_started || !os->get_main_loop()) {
 		std::fprintf(stderr, "Godot could not start the game\n");
 		return;
 	}

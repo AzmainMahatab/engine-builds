@@ -4,9 +4,6 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
-from methods import print_error
-from platform_methods import validate_arch
-
 if TYPE_CHECKING:
     from misc.utility.scons_hints import *
 
@@ -28,8 +25,8 @@ def get_opts() -> list:
     return []
 
 
-def get_flags() -> dict:
-    return {
+def get_flags() -> list:
+    flags = {
         "arch": "arm64",
         "target": "template_release",
         # The front end gives a context of OpenGL ES, and nothing else to draw with.
@@ -41,14 +38,16 @@ def get_flags() -> dict:
         "disable_path_overrides": False,
         "supported": [],
     }
+    # Every version takes pairs, and the older ones nothing else.
+    return list(flags.items())
 
 
 def configure(env: "SConsEnvironment") -> None:
-    validate_arch(env["arch"], get_name(), list(TRIPLES))
+    if env["arch"] not in TRIPLES:
+        sys.exit(f"{get_name()} is built for {' and '.join(TRIPLES)}, not for {env['arch']}")
     tools = os.path.join(os.environ["ANDROID_NDK_HOME"], "toolchains/llvm/prebuilt/linux-x86_64/bin")
     if not os.path.isdir(tools):
-        print_error(f"There is no NDK for Linux in {tools}")
-        sys.exit(255)
+        sys.exit(f"There is no NDK for Linux in {tools}")
 
     env["CC"] = f"{tools}/clang"
     env["CXX"] = f"{tools}/clang++"

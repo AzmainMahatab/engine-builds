@@ -158,7 +158,7 @@ Vector<String> DisplayServerLibretro::get_rendering_drivers() {
 	return { "opengl3" };
 }
 
-DisplayServer *DisplayServerLibretro::create(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+DisplayServer *DisplayServerLibretro::create(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, LIBRETRO_WINDOW_OF_NOBODY Error &r_error) {
 	r_error = OK;
 	return memnew(DisplayServerLibretro(p_mode, p_resolution));
 }

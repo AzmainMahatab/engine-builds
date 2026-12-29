@@ -1,4 +1,4 @@
-"""Adds the platform "libretro" to a source tree of Godot 4: change.py <folder of Godot>.
+"""Adds the platform "libretro" to a source tree of Godot 4.2 to 4.8: change.py <folder of Godot>.
 
 Godot takes a new platform as a folder. Two of its own files name the platforms that they do something for: the one that
 has the functions of OpenGL looked up while the program runs, and the one that adds the part of zstd in assembly.
@@ -21,7 +21,7 @@ FONTS_HEADER = """#pragma once
 // The fonts of Android, found as platform/android/os_android.cpp does it.
 class SystemFonts {
 @STATE@
-	void _load_system_font_config() const;
+	void _load_system_font_config()@CONST@;
 
 public:
 	Vector<String> get_system_fonts() const;
@@ -38,11 +38,15 @@ FONTS_SOURCE = """#include "system_fonts.h"
 @FUNCTIONS@"""
 
 
-def replace(file: Path, old: str, new: str) -> None:
+def add_platform(file: Path, *lists: str) -> None:
+    """Names the platform beside "linuxbsd" in the one of these lists that the file has."""
     text = file.read_text(encoding="utf-8")
-    if text.count(old) != 1:
-        sys.exit(f"{file}: expected once, found {text.count(old)} times: {old}")
-    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+    found = [known for known in lists if known in text]
+    if len(found) != 1 or text.count(found[0]) != 1:
+        sys.exit(f"{file}: expected one of these once: {lists}")
+    file.write_text(
+        text.replace(found[0], found[0].replace('"linuxbsd"', '"libretro", "linuxbsd"')), encoding="utf-8", newline="\n"
+    )
 
 
 def between(file: Path, start: str, end: str) -> str:
@@ -56,15 +60,17 @@ def take_fonts(android: Path, platform: Path) -> None:
     state = between(android / "os_android.h", "\tstruct FontInfo {", "\tGodotJavaWrapper *godot_java")
     functions = between(
         android / "os_android.cpp",
-        "void OS_Android::_load_system_font_config() const {",
+        "void OS_Android::_load_system_font_config()",
         "String OS_Android::get_executable_path() const {",
     )
-    functions = functions.replace("OS_Android::", "SystemFonts::")
+    functions = functions.replace("OS_Android", "SystemFonts")
     # Why: the program may be started without the variables of Android, and the folder is the same on every device.
     functions = functions.replace('String(getenv("ANDROID_ROOT"))', 'String("/system")')
     if "getenv" in functions:
         sys.exit("os_android.cpp: the fonts depend on something else of the environment")
-    (platform / "system_fonts.h").write_text(FONTS_HEADER.replace("@STATE@", state), encoding="utf-8", newline="\n")
+    is_const = functions.startswith("void SystemFonts::_load_system_font_config() const {")
+    header = FONTS_HEADER.replace("@STATE@", state).replace("@CONST@", " const" if is_const else "")
+    (platform / "system_fonts.h").write_text(header, encoding="utf-8", newline="\n")
     source = FONTS_SOURCE.replace("@FUNCTIONS@", functions.rstrip() + "\n")
     (platform / "system_fonts.cpp").write_text(source, encoding="utf-8", newline="\n")
 
@@ -75,10 +81,15 @@ def main() -> None:
     shutil.copytree(Path(__file__).parent / "libretro", platform)
     take_fonts(godot / "platform" / "android", platform)
     lookup = godot / "drivers" / "gl_context" / "SCsub"
-    replace(lookup, '["macos", "windows", "linuxbsd"]', '["macos", "windows", "linuxbsd", "libretro"]')
-    replace(lookup, 'env["platform"] == "linuxbsd"', 'env["platform"] in ["linuxbsd", "libretro"]')
-    known = '["android", "ios", "linuxbsd", "macos", "windows"]'
-    replace(godot / "core" / "SCsub", known, known.replace('"linuxbsd"', '"libretro", "linuxbsd"'))
+    add_platform(lookup, '["macos", "windows", "linuxbsd"]')
+    # Since 4.7 what is for Linux alone is a list of its own.
+    if (alone := 'env["platform"] == "linuxbsd"') in (text := lookup.read_text(encoding="utf-8")):
+        lookup.write_text(text.replace(alone, 'env["platform"] in ["libretro", "linuxbsd"]'), encoding="utf-8", newline="\n")
+    add_platform(
+        godot / "core" / "SCsub",
+        '["android", "ios", "linuxbsd", "macos", "windows"]',
+        '["android", "ios", "linuxbsd", "macos"]',
+    )
 
 
 if __name__ == "__main__":

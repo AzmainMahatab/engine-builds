@@ -1,10 +1,10 @@
 #pragma once
 
 #include "audio_driver_libretro.h"
+#include "godot_version.h"
 #include "libretro_host.h"
 #include "system_fonts.h"
 
-#include "core/version.h"
 #include "drivers/unix/os_unix.h"
 
 // To a game it is Linux: that is what the games it plays were made for, next to Windows.
@@ -34,7 +34,11 @@ public:
 	String get_cache_path() const override { return settings; }
 
 	// The front end decides when the next picture is due.
+#if GODOT_VERSION_MINOR < 5
+	void add_frame_delay(bool p_can_draw) override {}
+#else
 	void add_frame_delay(bool p_can_draw, bool p_wake_for_events) override {}
+#endif
 
 	Vector<String> get_system_fonts() const override { return fonts.get_system_fonts(); }
 	String get_system_font_path(const String &p_font_name, int p_weight = 400, int p_stretch = 100, bool p_italic = false) const override {

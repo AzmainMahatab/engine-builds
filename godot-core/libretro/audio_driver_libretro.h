@@ -1,8 +1,9 @@
 #pragma once
 
+#include "godot_version.h"
+
 #include "core/os/mutex.h"
 #include "core/templates/local_vector.h"
-#include "servers/audio/audio_driver.h"
 
 // Mixes on the thread of the front end, as much for each picture as it lasts.
 class AudioDriverLibretro : public AudioDriver {

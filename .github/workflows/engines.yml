@@ -8,6 +8,11 @@ on:
         description: What to make
         type: choice
         options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, krkr2-core, onscripter-core, ruffle-core, godot-core]
+      godot:
+        description: Which Godot, for godot-core
+        type: choice
+        options: ['4.8', '4.7.2', '4.6.3', '4.5.2', '4.4.1', '4.3', '4.2.2']
+        default: '4.8'
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -17,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: engines-${{ inputs.made }}-${{ github.ref }}
+  group: engines-${{ inputs.made }}-${{ inputs.made == 'godot-core' && inputs.godot || '' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -907,9 +912,9 @@ jobs:
     timeout-minutes: 120
     env:
       SOURCE: https://github.com/godotengine/godot
-      VERSION: "4.8"
-      COMMIT: 6b1d9928daae3867beddb1110a99468b4b09cf34
-      # The one that Godot itself is made with.
+      VERSION: ${{ inputs.godot }}
+      COMMIT: ${{ fromJSON('{"4.8": "6b1d9928daae3867beddb1110a99468b4b09cf34", "4.7.2": "ed1daf0bf001b61586d9930840f2f1394092c079", "4.6.3": "35e80b3a8822a9df9be390814b62f44c0a9c69e8", "4.5.2": "6ce3de25aa58466e14ef354703ba8d9791a417da", "4.4.1": "49a5bc7b616bd04689a2c89e89bda41f50241464", "4.3": "77dcf97d82cbfe4e4615475fa52ca03da645dbd8", "4.2.2": "15073afe3856abd2aa1622492fe50026c7d63dc1"}')[inputs.godot] }}
+      # The one that Godot 4.8 itself is made with.
       NDK_VERSION: 29.0.14206865
     strategy:
       fail-fast: false
@@ -944,6 +949,8 @@ jobs:
       - name: Build
         run: |
           cd source
+          # As the versions before 4.4 are told it.
+          export SCONS_CACHE="$GITHUB_WORKSPACE/scons-cache"
           scons platform=libretro arch=${{ matrix.arch }} target=template_release cache_path="$GITHUB_WORKSPACE/scons-cache" -k
 
       # Why also after a mistake: nearly all of the time goes into the engine, and most mistakes are in the platform.

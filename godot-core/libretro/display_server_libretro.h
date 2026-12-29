@@ -1,8 +1,9 @@
 #pragma once
 
+#include "godot_version.h"
+
 #include "core/input/input_enums.h"
 #include "core/templates/hash_set.h"
-#include "servers/display/display_server_headless.h"
 
 // One window without a system for it: what is drawn goes to the front end, and input comes from there.
 // Why it builds on the headless one: whatever a window needs a desktop for does nothing there either.
@@ -34,7 +35,7 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 	bool has_drawn = false;
 
 	static Vector<String> get_rendering_drivers();
-	static DisplayServer *create(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error);
+	static DisplayServer *create(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, LIBRETRO_WINDOW_OF_NOBODY Error &r_error);
 	static void dispatch(const Ref<InputEvent> &p_event);
 
 	void set_size(const Size2i &p_size);
