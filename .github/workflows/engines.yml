@@ -394,9 +394,7 @@ jobs:
           mkdir vcpkg/ports/pulseaudio
           echo 'set(VCPKG_POLICY_EMPTY_PACKAGE enabled)' > vcpkg/ports/pulseaudio/portfile.cmake
           echo '{ "name": "pulseaudio", "version": "0", "description": "The one of the system" }' > vcpkg/ports/pulseaudio/vcpkg.json
-          jq '(.dependencies[] | select(. == "openal-soft")) = { name: "openal-soft", features: ["pulseaudio"] }' \
-            vcpkg.json > "$RUNNER_TEMP/vcpkg.json"
-          mv "$RUNNER_TEMP/vcpkg.json" vcpkg.json
+          sed -i 's/^\( *\)"openal-soft",$/\1{ "name": "openal-soft", "features": ["pulseaudio"] },/' vcpkg.json
           git diff vcpkg.json | grep '"pulseaudio"'
           echo "CHANGED=$CHANGED, and with PulseAudio for OpenAL" >> "$GITHUB_ENV"
 
