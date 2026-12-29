@@ -915,8 +915,8 @@ jobs:
       VERSION: ${{ inputs.godot }}
       COMMIT: >-
         ${{ fromJSON('{"4.8": "6b1d9928daae3867beddb1110a99468b4b09cf34", "4.7.2": "ed1daf0bf001b61586d9930840f2f1394092c079", "4.6.3": "35e80b3a8822a9df9be390814b62f44c0a9c69e8", "4.5.2": "6ce3de25aa58466e14ef354703ba8d9791a417da", "4.4.1": "49a5bc7b616bd04689a2c89e89bda41f50241464", "4.3": "77dcf97d82cbfe4e4615475fa52ca03da645dbd8", "4.2.2": "15073afe3856abd2aa1622492fe50026c7d63dc1"}')[inputs.godot] }}
-      # The one that Godot 4.8 itself is made with.
-      NDK_VERSION: 29.0.14206865
+      # The ones that Godot itself is made with: the parts of 4.2 are older than what later compilers refuse.
+      NDK_VERSION: ${{ inputs.godot == '4.2.2' && '23.2.8568313' || '29.0.14206865' }}
     strategy:
       fail-fast: false
       matrix:
