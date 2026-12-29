@@ -23,6 +23,7 @@ constexpr unsigned ANALOG_Y = 1;
 constexpr unsigned POINTER_X = 0;
 constexpr unsigned POINTER_Y = 1;
 constexpr unsigned POINTER_PRESSED = 2;
+constexpr unsigned POINTER_COUNT = 3;
 constexpr unsigned JOYPAD_L2 = 12;
 constexpr unsigned JOYPAD_R2 = 13;
 constexpr unsigned JOYPAD_BUTTONS = 16;
@@ -36,6 +37,10 @@ constexpr unsigned GET_VARIABLE = 15;
 constexpr unsigned GET_SAVE_DIRECTORY = 31;
 constexpr unsigned SET_SYSTEM_AV_INFO = 32;
 constexpr unsigned SET_CORE_OPTIONS = 53;
+
+// Not of libretro, but of the front end that this core is made for. Others answer that they do not know them.
+constexpr unsigned WANT_TEXT = 0x20000 | 0x4b01;
+constexpr unsigned KEEP_KEYS_APART = 0x20000 | 0x4b02;
 
 constexpr int PIXELS_XRGB8888 = 1;
 constexpr unsigned CONTEXT_OPENGL_ES_3 = 4;
@@ -121,6 +126,12 @@ struct Host {
 		const float pressure = axis(ANALOG_BUTTONS, p_button);
 		return pressure > 0 ? pressure : float(input(DEVICE_JOYPAD, 0, p_button) != 0);
 	}
+
+	// None for a mouse, and for a front end that does not tell.
+	int fingers() const { return input(DEVICE_POINTER, 0, POINTER_COUNT); }
+
+	// A keyboard comes on the screen, or goes.
+	void want_text(bool p_is_wanted) const { environment(WANT_TEXT, &p_is_wanted); }
 
 	bool is_gamepad_used() const {
 		for (unsigned button = 0; button < JOYPAD_BUTTONS; button++) {

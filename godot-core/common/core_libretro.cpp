@@ -262,6 +262,8 @@ CORE bool retro_load_game(const retro_game_info *p_game) {
 	if (!host.environment(SET_KEYBOARD_CALLBACK, &keyboard)) {
 		std::fprintf(stderr, "the front end has no keyboard\n");
 	}
+	// Why: else a letter would also be a button, and the game would take the player for one with a gamepad.
+	host.environment(KEEP_KEYS_APART, nullptr);
 	std::error_code error;
 	game = std::filesystem::absolute(p_game->path, error).string();
 	if (error) {

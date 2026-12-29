@@ -298,7 +298,7 @@ void DisplayServerLibretro::press_key(bool p_is_down, unsigned p_key, char32_t p
 	event->set_physical_keycode(key);
 	event->set_key_label(key);
 	event->set_unicode(p_is_down && is_text ? p_character : 0);
-	if (p_is_down) {
+	if (p_is_down && p_key) {
 		held_keys.insert(p_key);
 	} else {
 		held_keys.erase(p_key);
@@ -312,25 +312,43 @@ void DisplayServerLibretro::press_key(bool p_is_down, unsigned p_key, char32_t p
 
 void DisplayServerLibretro::read_mouse() {
 	const Point2 position = Point2(host.pointer(POINTER_X), host.pointer(POINTER_Y)) * window_size;
-	if (position != mouse_position) {
-		Ref<InputEventMouseMotion> event;
-		event.instantiate();
-		event->set_window_id(DisplayServerEnums::MAIN_WINDOW_ID);
-		event->set_position(position);
-		event->set_global_position(position);
-		event->set_relative(position - mouse_position);
-		event->set_velocity(Input::get_singleton()->get_last_mouse_velocity());
-#if GODOT_VERSION_MINOR >= 3
-		event->set_relative_screen_position(position - mouse_position);
-		event->set_screen_velocity(event->get_velocity());
-#endif
-		event->set_button_mask(mouse_buttons);
-		event->set_pressure(mouse_buttons.has_flag(MouseButtonMask::LEFT) ? 1 : 0);
-		mouse_position = position;
-		Input::get_singleton()->parse_input_event(event);
+	const FingerLook::Look look = finger_look.follow(OS::get_singleton()->get_ticks_msec(), host.fingers(), position.x, position.y, window_size.y);
+	if (is_captured() && look.is_by_finger) {
+		move_mouse(position, Point2(look.x, look.y));
+		read_mouse_button(MouseButton::LEFT, look.is_left_held);
+		read_mouse_button(MouseButton::RIGHT, look.is_right_held);
+		return;
 	}
+	move_mouse(position, position - mouse_position);
 	read_mouse_button(MouseButton::LEFT, host.input(DEVICE_POINTER, 0, POINTER_PRESSED));
 	read_mouse_button(MouseButton::RIGHT, host.input(DEVICE_MOUSE, 0, MOUSE_RIGHT));
+}
+
+bool DisplayServerLibretro::is_captured() const {
+	return mouse_mode == DisplayServerEnums::MOUSE_MODE_CAPTURED;
+}
+
+void DisplayServerLibretro::move_mouse(const Point2 &p_position, const Point2 &p_way) {
+	mouse_position = p_position;
+	if (p_way == Point2()) {
+		return;
+	}
+	// As on a computer, where a captured mouse stays in the middle.
+	const Point2 shown = is_captured() ? Point2(window_size / 2) : p_position;
+	Ref<InputEventMouseMotion> event;
+	event.instantiate();
+	event->set_window_id(DisplayServerEnums::MAIN_WINDOW_ID);
+	event->set_position(shown);
+	event->set_global_position(shown);
+	event->set_relative(p_way);
+	event->set_velocity(Input::get_singleton()->get_last_mouse_velocity());
+#if GODOT_VERSION_MINOR >= 3
+	event->set_relative_screen_position(p_way);
+	event->set_screen_velocity(event->get_velocity());
+#endif
+	event->set_button_mask(mouse_buttons);
+	event->set_pressure(mouse_buttons.has_flag(MouseButtonMask::LEFT) ? 1 : 0);
+	Input::get_singleton()->parse_input_event(event);
 }
 
 void DisplayServerLibretro::read_mouse_button(MouseButton p_button, bool p_is_down) {

@@ -270,7 +270,7 @@ void OS_Libretro::press_key(bool p_is_down, unsigned p_key, uint32_t p_character
 	event->set_scancode(key);
 	event->set_physical_scancode(key);
 	event->set_unicode(p_is_down && is_text ? p_character : 0);
-	if (p_is_down) {
+	if (p_is_down && p_key) {
 		held_keys.insert(p_key);
 	} else {
 		held_keys.erase(p_key);
@@ -283,21 +283,35 @@ void OS_Libretro::press_key(bool p_is_down, unsigned p_key, uint32_t p_character
 
 void OS_Libretro::read_mouse() {
 	const Point2 position = Point2(host.pointer(POINTER_X), host.pointer(POINTER_Y)) * get_window_size();
-	if (position != mouse_position) {
-		input->set_mouse_position(position);
-		Ref<InputEventMouseMotion> event;
-		event.instance();
-		event->set_position(position);
-		event->set_global_position(position);
-		event->set_relative(position - mouse_position);
-		event->set_speed(input->get_last_mouse_speed());
-		event->set_button_mask(mouse_buttons);
-		event->set_pressure(mouse_buttons & BUTTON_MASK_LEFT ? 1 : 0);
-		mouse_position = position;
-		input->parse_input_event(event);
+	const FingerLook::Look look = finger_look.follow(get_ticks_msec(), host.fingers(), position.x, position.y, window.height);
+	if (mouse_mode == MOUSE_MODE_CAPTURED && look.is_by_finger) {
+		move_mouse(position, Point2(look.x, look.y));
+		read_mouse_button(BUTTON_LEFT, look.is_left_held);
+		read_mouse_button(BUTTON_RIGHT, look.is_right_held);
+		return;
 	}
+	move_mouse(position, position - mouse_position);
 	read_mouse_button(BUTTON_LEFT, host.input(DEVICE_POINTER, 0, POINTER_PRESSED));
 	read_mouse_button(BUTTON_RIGHT, host.input(DEVICE_MOUSE, 0, MOUSE_RIGHT));
+}
+
+void OS_Libretro::move_mouse(const Point2 &p_position, const Point2 &p_way) {
+	mouse_position = p_position;
+	if (p_way == Point2()) {
+		return;
+	}
+	// As on a computer, where a captured mouse stays in the middle.
+	const Point2 shown = mouse_mode == MOUSE_MODE_CAPTURED ? get_window_size() / 2 : p_position;
+	input->set_mouse_position(shown);
+	Ref<InputEventMouseMotion> event;
+	event.instance();
+	event->set_position(shown);
+	event->set_global_position(shown);
+	event->set_relative(p_way);
+	event->set_speed(input->get_last_mouse_speed());
+	event->set_button_mask(mouse_buttons);
+	event->set_pressure(mouse_buttons & BUTTON_MASK_LEFT ? 1 : 0);
+	input->parse_input_event(event);
 }
 
 void OS_Libretro::read_mouse_button(int p_button, bool p_is_down) {

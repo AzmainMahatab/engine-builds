@@ -1,6 +1,7 @@
 #pragma once
 
 #include "godot_version.h"
+#include "finger_look.h"
 #include "libretro_host.h"
 #include "vulkan_window_libretro.h"
 
@@ -40,6 +41,7 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 		Point2 position;
 	};
 	Click last_click;
+	libretro::FingerLook finger_look;
 
 	bool has_gamepad = false;
 	bool has_drawn = false;
@@ -59,6 +61,8 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 
 	void set_size(const Size2i &p_size);
 	void read_mouse();
+	void move_mouse(const Point2 &p_position, const Point2 &p_way);
+	bool is_captured() const;
 	void read_mouse_button(MouseButton p_button, bool p_is_down);
 	void read_gamepad();
 
@@ -71,8 +75,12 @@ public:
 	// Gives the front end what was drawn since the last time.
 	void show();
 
-	bool has_feature(DisplayServerEnums::Feature p_feature) const override { return p_feature == DisplayServerEnums::FEATURE_MOUSE; }
+	bool has_feature(DisplayServerEnums::Feature p_feature) const override { return p_feature == DisplayServerEnums::FEATURE_MOUSE || p_feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD; }
 	String get_name() const override { return "libretro"; }
+
+	void virtual_keyboard_show(const String &p_existing_text, const Rect2 &p_screen_rect = Rect2(), DisplayServerEnums::VirtualKeyboardType p_type = DisplayServerEnums::KEYBOARD_TYPE_DEFAULT, int p_max_length = -1, int p_cursor_start = -1, int p_cursor_end = -1) override { libretro::host.want_text(true); }
+	void virtual_keyboard_hide() override { libretro::host.want_text(false); }
+	int virtual_keyboard_get_height() const override { return 0; }
 
 	int get_screen_count() const override { return 1; }
 	Size2i screen_get_size(int p_screen = DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override;

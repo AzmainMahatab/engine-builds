@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_driver_libretro.h"
+#include "finger_look.h"
 #include "godot_version.h"
 #include "libretro_host.h"
 
@@ -37,6 +38,7 @@ class OS_Libretro : public OS_Unix {
 		Point2 position;
 	};
 	Click last_click;
+	libretro::FingerLook finger_look;
 
 	bool has_gamepad = false;
 	bool has_drawn = false;
@@ -45,6 +47,7 @@ class OS_Libretro : public OS_Unix {
 	void draw_into_front_end();
 	void set_size(const Size2 &p_size);
 	void read_mouse();
+	void move_mouse(const Point2 &p_position, const Point2 &p_way);
 	void read_mouse_button(int p_button, bool p_is_down);
 	void read_gamepad();
 
@@ -88,6 +91,15 @@ public:
 	bool is_window_maximized() const override { return false; }
 	Size2 get_screen_size(int p_screen = -1) const override;
 	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::FRAMES_PER_SECOND; }
+
+	bool has_virtual_keyboard() const override { return true; }
+#if VERSION_MINOR >= 6
+	void show_virtual_keyboard(const String &p_existing_text, const Rect2 &p_screen_rect = Rect2(), VirtualKeyboardType p_type = KEYBOARD_TYPE_DEFAULT, int p_max_input_length = -1, int p_cursor_start = -1, int p_cursor_end = -1) override { libretro::host.want_text(true); }
+#else
+	void show_virtual_keyboard(const String &p_existing_text, const Rect2 &p_screen_rect = Rect2(), bool p_multiline = false, int p_max_input_length = -1, int p_cursor_start = -1, int p_cursor_end = -1) override { libretro::host.want_text(true); }
+#endif
+	void hide_virtual_keyboard() override { libretro::host.want_text(false); }
+	int get_virtual_keyboard_height() const override { return 0; }
 
 	void set_mouse_mode(MouseMode p_mode) override { mouse_mode = p_mode; }
 	MouseMode get_mouse_mode() const override { return mouse_mode; }
