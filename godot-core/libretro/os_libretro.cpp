@@ -27,7 +27,7 @@ void OS_Libretro::delete_main_loop() {
 }
 
 bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
-	return p_feature == "pc" || p_feature == "linux" || p_feature == "linuxbsd";
+	return p_feature == "system_fonts" || p_feature == "pc" || p_feature == "linux" || p_feature == "linuxbsd";
 }
 
 Error OS_Libretro::get_entropy(uint8_t *r_buffer, int p_bytes) {

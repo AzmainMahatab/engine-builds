@@ -3,6 +3,12 @@ from misc.utility.scons_hints import *
 
 Import("env")
 
-files = ["audio_driver_libretro.cpp", "core_libretro.cpp", "display_server_libretro.cpp", "os_libretro.cpp"]
+files = [
+    "audio_driver_libretro.cpp",
+    "core_libretro.cpp",
+    "display_server_libretro.cpp",
+    "os_libretro.cpp",
+    "system_fonts.cpp",
+]
 
 env.add_shared_library("#bin/godot_libretro", [env.SharedObject(file) for file in files], redirect_build_objects=False)

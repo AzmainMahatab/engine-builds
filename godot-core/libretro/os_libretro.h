@@ -2,6 +2,7 @@
 
 #include "audio_driver_libretro.h"
 #include "libretro_host.h"
+#include "system_fonts.h"
 
 #include "core/version.h"
 #include "drivers/unix/os_unix.h"
@@ -10,6 +11,7 @@
 class OS_Libretro : public OS_Unix {
 	MainLoop *main_loop = nullptr;
 	AudioDriverLibretro audio_driver;
+	SystemFonts fonts;
 	String saves;
 	String settings;
 
@@ -26,13 +28,21 @@ public:
 	MainLoop *get_main_loop() const override { return main_loop; }
 
 	// The same places as on a computer with Windows, so a game finds the saves from there.
-	String get_godot_dir_name() const override { return GODOT_VERSION_NAME; }
+	String get_godot_dir_name() const override { return String(GODOT_VERSION_SHORT_NAME).capitalize(); }
 	String get_data_path() const override { return saves; }
 	String get_config_path() const override { return settings; }
 	String get_cache_path() const override { return settings; }
 
 	// The front end decides when the next picture is due.
 	void add_frame_delay(bool p_can_draw, bool p_wake_for_events) override {}
+
+	Vector<String> get_system_fonts() const override { return fonts.get_system_fonts(); }
+	String get_system_font_path(const String &p_font_name, int p_weight = 400, int p_stretch = 100, bool p_italic = false) const override {
+		return fonts.get_system_font_path(p_font_name, p_weight, p_stretch, p_italic);
+	}
+	Vector<String> get_system_font_path_for_text(const String &p_font_name, const String &p_text, const String &p_locale = String(), const String &p_script = String(), int p_weight = 400, int p_stretch = 100, bool p_italic = false) const override {
+		return fonts.get_system_font_path_for_text(p_font_name, p_text, p_locale, p_script, p_weight, p_stretch, p_italic);
+	}
 
 	Error get_entropy(uint8_t *r_buffer, int p_bytes) override;
 	void alert(const String &p_alert, const String &p_title = "ALERT!") override;
