@@ -385,6 +385,21 @@ jobs:
           esac
           echo "$SHA512  $file" | sha512sum --check
 
+      # Why: OpenAL reaches only ALSA here otherwise, and a sandbox passes on the socket of PulseAudio, not the devices.
+      # The library itself is opened while the player runs, so what the system has is enough to build with.
+      - name: Let it play sound through PulseAudio
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install --yes --no-install-recommends libpulse-dev
+          mkdir vcpkg/ports/pulseaudio
+          echo 'set(VCPKG_POLICY_EMPTY_PACKAGE enabled)' > vcpkg/ports/pulseaudio/portfile.cmake
+          echo '{ "name": "pulseaudio", "version": "0", "description": "The one of the system" }' > vcpkg/ports/pulseaudio/vcpkg.json
+          jq '(.dependencies[] | select(. == "openal-soft")) = { name: "openal-soft", features: ["pulseaudio"] }' \
+            vcpkg.json > "$RUNNER_TEMP/vcpkg.json"
+          mv "$RUNNER_TEMP/vcpkg.json" vcpkg.json
+          git diff vcpkg.json | grep '"pulseaudio"'
+          echo "CHANGED=$CHANGED, and with PulseAudio for OpenAL" >> "$GITHUB_ENV"
+
       - name: Build the player
         shell: bash
         run: |
@@ -430,6 +445,8 @@ jobs:
             objdump -p "out/$NAME/krkr2" | grep NEEDED
             # A program that needs it starts only where it is as new as here.
             if objdump -p "out/$NAME/krkr2" | grep -q "NEEDED.*libstdc++"; then exit 1; fi
+            # Without this it is silent in a sandbox.
+            grep -q "libpulse.so.0" "out/$NAME/krkr2"
             echo "newest glibc: $(objdump -T "out/$NAME/krkr2" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
           fi
           "out/$NAME/krkr2" --version
