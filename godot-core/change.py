@@ -128,11 +128,13 @@ def change_three(godot: Path) -> None:
         "#include <jni.h>\n#ifdef ANDROID_ENABLED\n#include \"platform/android/java_godot_wrapper.h\"\n",
     )
     replace_once(java, "#else\n#define JNIEnv void\n#define jobject void *\n#endif", "#endif")
-    replace_once(
-        godot / "core" / "SCsub",
-        '["android", "iphone", "osx", "server", "x11"]',
-        '["android", "iphone", "libretro", "osx", "server", "x11"]',
-    )
+    core = godot / "core" / "SCsub"
+    if "huf_decompress_amd64.S" in core.read_text(encoding="utf-8"):  # Since 3.6.
+        replace_once(
+            core,
+            '["android", "iphone", "osx", "server", "x11"]',
+            '["android", "iphone", "libretro", "osx", "server", "x11"]',
+        )
 
 
 def change_four(godot: Path) -> None:
