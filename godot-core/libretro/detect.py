@@ -25,14 +25,9 @@ def get_opts() -> list:
     return []
 
 
-def has_window_of_its_own() -> bool:
-    return os.path.exists("drivers/vulkan/rendering_context_driver_vulkan.h")
-
-
 def get_flags() -> list:
     flags = {
-        # Why not in 4.2: it asks Vulkan for a window in another way, which this platform has no answer to.
-        "vulkan": has_window_of_its_own(),
+        "vulkan": True,
         "arch": "arm64",
         "target": "template_release",
         "opengl3": True,

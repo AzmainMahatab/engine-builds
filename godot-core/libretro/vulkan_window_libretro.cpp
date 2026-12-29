@@ -454,14 +454,9 @@ PFN_vkVoidFunction VKAPI_CALL of_device(VkDevice p_device, const char *p_name) {
 	return function ? function : vulkan.of_device(p_device, p_name);
 }
 
-} // namespace
-
-Error RenderingContextDriverVulkanLibretro::_create_vulkan_instance(const VkInstanceCreateInfo *p_create_info, VkInstance *r_instance) {
-	const Error error = RenderingContextDriverVulkan::_create_vulkan_instance(p_create_info, r_instance);
-	if (error != OK) {
-		return error;
-	}
-	vulkan.instance = *r_instance;
+// Right after this Godot looks up all other functions.
+void answer_for_window(VkInstance p_instance) {
+	vulkan.instance = p_instance;
 	vulkan.of_instance = vkGetInstanceProcAddr;
 	vulkan.of_device = VK(vkGetDeviceProcAddr);
 	vulkan.create_device = VK(vkCreateDevice);
@@ -469,17 +464,62 @@ Error RenderingContextDriverVulkanLibretro::_create_vulkan_instance(const VkInst
 	vulkan.submit = VK(vkQueueSubmit);
 	vulkan.wait_for_queue = VK(vkQueueWaitIdle);
 	vulkan.wait_for_device = VK(vkDeviceWaitIdle);
-	// Godot looks up all others with this one, right after this.
 	vkGetInstanceProcAddr = of_instance;
-	return OK;
 }
 
-RenderingContextDriver::SurfaceID RenderingContextDriverVulkanLibretro::surface_create(const void *p_platform_data) {
+#if GODOT_VERSION_MINOR < 3
+PFN_vkCreateInstance create_real_instance = nullptr;
+
+VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *p_info, const VkAllocationCallbacks *p_memory, VkInstance *r_instance) {
+	const VkResult error = create_real_instance(p_info, p_memory, r_instance);
+	if (!error) {
+		answer_for_window(*r_instance);
+	}
+	return error;
+}
+#endif
+
+} // namespace
+
+#if GODOT_VERSION_MINOR < 3
+// Why here: it is the only question that Godot asks a platform between loading Vulkan and starting it.
+const char *VulkanWindowLibretro::_get_platform_surface_extension() const {
+	if (vkCreateInstance != create_instance) {
+		create_real_instance = vkCreateInstance;
+		vkCreateInstance = create_instance;
+	}
+	return "VK_KHR_android_surface"; // It has to name one, and each device has this.
+}
+
+Error VulkanWindowLibretro::open(const Size2i &p_size) {
+	// Nothing looks into it; it only has to be something.
+	const VkSurfaceKHR surface = reinterpret_cast<VkSurfaceKHR>(this);
+	return _window_create(DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::VSYNC_DISABLED, surface, p_size.x, p_size.y);
+}
+#else
+Error VulkanWindowLibretro::_create_vulkan_instance(const VkInstanceCreateInfo *p_create_info, VkInstance *r_instance) {
+	const Error error = RenderingContextDriverVulkan::_create_vulkan_instance(p_create_info, r_instance);
+	if (error == OK) {
+		answer_for_window(*r_instance);
+	}
+	return error;
+}
+
+Error VulkanWindowLibretro::open(const Size2i &p_size) {
+	const Error error = window_create(DisplayServerEnums::MAIN_WINDOW_ID, nullptr);
+	if (error == OK) {
+		resize(p_size);
+	}
+	return error;
+}
+
+RenderingContextDriver::SurfaceID VulkanWindowLibretro::surface_create(const void *p_platform_data) {
 	Surface *surface = memnew(Surface);
 	// Nothing looks into it; it only has to be something.
 	surface->vk_surface = reinterpret_cast<VkSurfaceKHR>(surface);
 	return SurfaceID(surface);
 }
+#endif
 
 Finished libretro::take_finished() {
 	if (!shown) {

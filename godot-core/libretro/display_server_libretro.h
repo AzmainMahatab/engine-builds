@@ -7,7 +7,13 @@
 #include "core/input/input_enums.h"
 #include "core/templates/hash_set.h"
 
+#if GODOT_VERSION_MINOR < 3
+class RenderingDeviceVulkan;
+using GodotDevice = RenderingDeviceVulkan;
+#else
 class RenderingDevice;
+using GodotDevice = RenderingDevice;
+#endif
 
 // One window without a system for it: what is drawn goes to the front end, and input comes from there.
 // Why it builds on the headless one: whatever a window needs a desktop for does nothing there either.
@@ -39,8 +45,8 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 	bool has_drawn = false;
 
 #ifdef VULKAN_ENABLED
-	RenderingContextDriverVulkanLibretro *vulkan_window = nullptr;
-	RenderingDevice *rendering_device = nullptr;
+	VulkanWindowLibretro *vulkan_window = nullptr;
+	GodotDevice *rendering_device = nullptr;
 
 	bool draw_with_vulkan(const String &p_method);
 	void stop_vulkan();

@@ -12,7 +12,11 @@
 #include "drivers/gles3/storage/texture_storage.h"
 #ifdef VULKAN_ENABLED
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
+#if GODOT_VERSION_MINOR < 3
+#include "drivers/vulkan/rendering_device_vulkan.h"
+#else
 #include "servers/rendering/rendering_device.h"
+#endif
 #endif
 
 #include <iterator>
@@ -226,25 +230,31 @@ void DisplayServerLibretro::draw_with_opengl() {
 
 #ifdef VULKAN_ENABLED
 bool DisplayServerLibretro::draw_with_vulkan(const String &p_method) {
-	vulkan_window = memnew(RenderingContextDriverVulkanLibretro);
-	if (vulkan_window->initialize() != OK || vulkan_window->window_create(DisplayServerEnums::MAIN_WINDOW_ID, nullptr) != OK) {
+	vulkan_window = memnew(VulkanWindowLibretro);
+	if (vulkan_window->initialize() != OK || vulkan_window->open(window_size) != OK) {
 		return false;
 	}
-	vulkan_window->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
 	// Why before the device: it looks at both to know what it is for.
 	tell_godot(p_method, "vulkan");
-	rendering_device = memnew(RenderingDevice);
+	rendering_device = memnew(GodotDevice);
+#if GODOT_VERSION_MINOR < 3
+	rendering_device->initialize(vulkan_window);
+#else
 	if (rendering_device->initialize(vulkan_window, DisplayServerEnums::MAIN_WINDOW_ID) != OK ||
 			rendering_device->screen_create(DisplayServerEnums::MAIN_WINDOW_ID) != OK) {
 		tell_godot(COMPATIBILITY, "opengl3");
 		return false;
 	}
+#endif
 	RendererCompositorRD::make_current();
 	return true;
 }
 
 void DisplayServerLibretro::stop_vulkan() {
 	if (rendering_device) {
+#if GODOT_VERSION_MINOR < 3
+		rendering_device->finalize();
+#endif
 		memdelete(rendering_device);
 		rendering_device = nullptr;
 	}
@@ -267,7 +277,7 @@ void DisplayServerLibretro::set_size(const Size2i &p_size) {
 	announce_size(window_size.x, window_size.y);
 #ifdef VULKAN_ENABLED
 	if (vulkan_window) {
-		vulkan_window->window_set_size(DisplayServerEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
+		vulkan_window->resize(window_size);
 	}
 #endif
 }
