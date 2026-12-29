@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, onscripter-core, ruffle-core]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, krkr2-core, onscripter-core, ruffle-core]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -465,6 +465,109 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
+  # Why its own window, clock and sound: the ones of KrKr2 need an app around them, with parts in Java.
+  krkr2-core:
+    name: KrKr2 core (${{ matrix.abi }})
+    if: inputs.made == 'krkr2-core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      SOURCE: 2468785842/krkr2
+      VERSION: "2.0.0-preview.5"
+      COMMIT: bb5524b7d530436361e6cd0d5f4b599a072d9b9c
+      NDK_VERSION: 28.0.13004108
+      NAME: krkr2-core-2.0.0-preview.5-android-${{ matrix.abi }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, triplet: arm64-android }
+          - { abi: x86_64, triplet: x64-android }
+    steps:
+      # Its own steps for the tools are used below, so it lies where they look for it.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SOURCE }}
+          ref: ${{ env.COMMIT }}
+
+      - uses: actions/checkout@v7
+        with:
+          path: out/recipe
+
+      # Why this one and not the newest: it is the one that KrKr2 is made with.
+      - name: Install the NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          apt_packages: ninja-build bison yasm nasm autoconf autoconf-archive automake libtool pkg-config gettext gperf zip
+
+      - uses: ./.github/actions/setup-vcpkg
+        with:
+          vcpkg_root: ${{ github.workspace }}/out/vcpkg-tool
+          clone_filter: --filter=blob:none
+          cache_downloads: 'false'
+
+      - name: Turn it into a core
+        run: |
+          python3 out/recipe/krkr2-core/change.py .
+          echo 'set(VCPKG_BUILD_TYPE release)' >> vcpkg/triplets/${{ matrix.triplet }}.cmake
+          git diff --stat
+
+      - name: Build
+        run: |
+          cmake -S . -B out/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+            -DBUILD_TOOLS=OFF -DENABLE_TESTS=OFF -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 \
+            "-DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build"
+          cmake --build out/build --target krkr2 -- -k 0
+
+      - name: Why it failed
+        if: failure()
+        run: find out/vcpkg-tool/buildtrees -name '*-err.log' -size +0 -exec tail -n 40 {} + | tail -n 200
+
+      - name: Pack
+        run: |
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p out/packed/licenses out/engines
+          cp "$(find out/build -name krkr2_libretro.so)" out/packed/
+          "$tools/llvm-strip" --strip-unneeded out/packed/krkr2_libretro.so
+          "$tools/llvm-readelf" -dlW out/packed/krkr2_libretro.so | grep -E 'NEEDED|LOAD|TEXTREL|FLAGS'
+          "$tools/llvm-nm" -D --defined-only out/packed/krkr2_libretro.so | grep -c ' T retro_'
+          if "$tools/llvm-readelf" -dW out/packed/krkr2_libretro.so | grep -q 'libc++_shared'; then exit 1; fi
+          cp LICENSE out/packed/
+          cp -r licenses/. out/packed/licenses/
+          for text in "$(find out/build/vcpkg_installed -maxdepth 1 -name '${{ matrix.triplet }}')"/share/*/copyright; do
+            cp "$text" "out/packed/licenses/$(basename "$(dirname "$text")").txt"
+          done
+          printf 'KrKr2 %s as a core of libretro, for Android (%s), built from https://github.com/%s at %s with https://github.com/%s at %s\n' \
+            "$VERSION" "${{ matrix.abi }}" "$SOURCE" "$COMMIT" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > out/packed/built-from.txt
+          cd out/packed
+          find . -exec touch --date=2000-01-01T00:00:00Z {} +
+          find . -type f | LC_ALL=C sort | zip -X -9 -q -@ "../engines/$NAME.zip"
+          ls -l ../engines
+
+      # Why: the LGPL asks for the source of FFmpeg beside the program. The rest is there so that it can be built again.
+      - name: Pack the source
+        if: matrix.abi == 'x86_64'
+        run: |
+          mkdir -p out/source/krkr2
+          git archive --format=tar HEAD | tar -x -C out/source/krkr2
+          cp -r out/recipe/krkr2-core out/source/
+          cp out/vcpkg-tool/downloads/*[Ff][Ff]mpeg* out/source/
+          XZ_OPT='-6 -T0' tar --create --xz --file "out/engines/krkr2-core-$VERSION-source.tar.xz" --sort=name \
+            --mtime=2000-01-01T00:00:00Z --owner=0 --group=0 --numeric-owner --directory out/source .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: krkr2-core-${{ matrix.abi }}
+          path: out/engines/*
+          if-no-files-found: error
+          retention-days: 5
+
   onscripter-core:
     name: ONScripter core (${{ matrix.abi }})
     if: inputs.made == 'onscripter-core'
@@ -784,7 +887,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, onscripter-core, mkxp-z-ruby, mkxp-z-core, ruffle-core]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, krkr2-core, onscripter-core, mkxp-z-ruby, mkxp-z-core, ruffle-core]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
