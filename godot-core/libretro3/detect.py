@@ -8,6 +8,9 @@ ANDROID_API = 24
 
 TRIPLES = {"arm64": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
 
+# As the platform for Android names them, for the modules that ask for its processors.
+ANDROID_NAMES = {"arm64": "arm64v8", "x86_64": "x86_64"}
+
 
 def is_active():
     return True
@@ -38,6 +41,7 @@ def configure(env):
     if not os.path.isdir(tools):
         sys.exit("There is no NDK for Linux in %s" % tools)
 
+    env["android_arch"] = ANDROID_NAMES[env["arch"]]
     env["CC"] = tools + "/clang"
     env["CXX"] = tools + "/clang++"
     env["AS"] = tools + "/clang"

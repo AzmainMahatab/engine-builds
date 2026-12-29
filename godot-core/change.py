@@ -102,10 +102,25 @@ def draw_as_on_android(godot: Path) -> None:
         )
 
 
+def replace_all(file: Path, old: str, new: str) -> None:
+    text = file.read_text(encoding="utf-8")
+    if old not in text:
+        sys.exit(f"{file}: expected this: {old!r}")
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
 def change_three(godot: Path) -> None:
     # Every platform has one, for the editor.
     shutil.copy(godot / "platform" / "x11" / "logo.png", godot / "platform" / "libretro")
     draw_as_on_android(godot)
+    # The decoder of videos has parts for the processors of Android.
+    replace_all(
+        godot / "modules" / "webm" / "libvpx" / "SCsub",
+        'env["platform"] == "android"',
+        'env["platform"] in ["android", "libretro"]',
+    )
+    # What native extensions ask about the Java of an app, which is not there.
+    replace_all(godot / "modules" / "gdnative" / "android" / "android_gdn.cpp", "#ifdef __ANDROID__", "#ifdef ANDROID_ENABLED")
     replace_once(
         godot / "core" / "SCsub",
         '["android", "iphone", "osx", "server", "x11"]',
