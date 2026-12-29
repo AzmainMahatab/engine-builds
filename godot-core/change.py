@@ -120,7 +120,14 @@ def change_three(godot: Path) -> None:
         'env["platform"] in ["android", "libretro"]',
     )
     # What native extensions ask about the Java of an app, which is not there.
-    replace_all(godot / "modules" / "gdnative" / "android" / "android_gdn.cpp", "#ifdef __ANDROID__", "#ifdef ANDROID_ENABLED")
+    java = godot / "modules" / "gdnative" / "android" / "android_gdn.cpp"
+    replace_all(java, "#ifdef __ANDROID__", "#ifdef ANDROID_ENABLED")
+    replace_once(
+        java,
+        "#ifdef ANDROID_ENABLED\n#include \"platform/android/java_godot_wrapper.h\"\n",
+        "#include <jni.h>\n#ifdef ANDROID_ENABLED\n#include \"platform/android/java_godot_wrapper.h\"\n",
+    )
+    replace_once(java, "#else\n#define JNIEnv void\n#define jobject void *\n#endif", "#endif")
     replace_once(
         godot / "core" / "SCsub",
         '["android", "iphone", "osx", "server", "x11"]',
