@@ -1,5 +1,7 @@
 #pragma once
 
+#include "touches.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +26,10 @@ constexpr unsigned POINTER_X = 0;
 constexpr unsigned POINTER_Y = 1;
 constexpr unsigned POINTER_PRESSED = 2;
 constexpr unsigned POINTER_COUNT = 3;
+// Not of libretro: a finger's number, which it keeps while others come and go, and where it is.
+constexpr unsigned TOUCH_LANDING = 4;
+constexpr unsigned TOUCH_X = 5;
+constexpr unsigned TOUCH_Y = 6;
 constexpr unsigned JOYPAD_L2 = 12;
 constexpr unsigned JOYPAD_R2 = 13;
 constexpr unsigned JOYPAD_BUTTONS = 16;
@@ -41,6 +47,7 @@ constexpr unsigned SET_CORE_OPTIONS = 53;
 // Not of libretro, but of the front end that this core is made for. Others answer that they do not know them.
 constexpr unsigned WANT_TEXT = 0x20000 | 0x4b01;
 constexpr unsigned KEEP_KEYS_APART = 0x20000 | 0x4b02;
+constexpr unsigned HAS_TOUCH_SCREEN = 0x20000 | 0x4b03;
 
 constexpr int PIXELS_XRGB8888 = 1;
 constexpr unsigned CONTEXT_OPENGL_ES_3 = 4;
@@ -111,6 +118,8 @@ struct Host {
 	InputPoll input_poll = nullptr;
 	InputState input_state = nullptr;
 	Graphics graphics = {};
+	// Then it tells each finger too.
+	bool has_touch_screen = false;
 
 	std::int16_t input(unsigned p_device, unsigned p_index, unsigned p_id) const {
 		return input_state(0, p_device, p_index, p_id);
@@ -148,8 +157,17 @@ struct Host {
 	}
 
 	// From 0 to 1, as a part of the window.
-	float pointer(unsigned p_id) const {
-		return (input(DEVICE_POINTER, 0, p_id) + 32767) / 65534.0f;
+	float pointer(unsigned p_id, unsigned p_finger = 0) const {
+		return (input(DEVICE_POINTER, p_finger, p_id) + 32767) / 65534.0f;
+	}
+
+	void read_touches(float p_width, float p_height, Touch (&r_touches)[TOUCHES]) const {
+		for (unsigned finger = 0; has_touch_screen && finger < TOUCHES; finger++) {
+			Touch &touch = r_touches[finger];
+			touch.landing = input(DEVICE_POINTER, finger, TOUCH_LANDING);
+			touch.x = pointer(TOUCH_X, finger) * p_width;
+			touch.y = pointer(TOUCH_Y, finger) * p_height;
+		}
 	}
 };
 

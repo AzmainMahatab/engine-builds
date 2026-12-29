@@ -42,6 +42,7 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 	};
 	Click last_click;
 	libretro::FingerLook finger_look;
+	libretro::Touches touches;
 
 	bool has_gamepad = false;
 	bool has_drawn = false;
@@ -61,6 +62,8 @@ class DisplayServerLibretro : public DisplayServerHeadless {
 
 	void set_size(const Size2i &p_size);
 	void read_mouse();
+	void read_touches(const Point2 &p_position);
+	void tell_touch(const libretro::Touches::Change &p_change);
 	void move_mouse(const Point2 &p_position, const Point2 &p_way);
 	bool is_captured() const;
 	void read_mouse_button(MouseButton p_button, bool p_is_down);
@@ -75,7 +78,11 @@ public:
 	// Gives the front end what was drawn since the last time.
 	void show();
 
-	bool has_feature(DisplayServerEnums::Feature p_feature) const override { return p_feature == DisplayServerEnums::FEATURE_MOUSE || p_feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD; }
+	bool has_feature(DisplayServerEnums::Feature p_feature) const override {
+		return p_feature == DisplayServerEnums::FEATURE_MOUSE || p_feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD ||
+				(p_feature == DisplayServerEnums::FEATURE_TOUCHSCREEN && libretro::host.has_touch_screen);
+	}
+	bool is_touchscreen_available() const override { return libretro::host.has_touch_screen || DisplayServer::is_touchscreen_available(); }
 	String get_name() const override { return "libretro"; }
 
 	void virtual_keyboard_show(const String &p_existing_text, const Rect2 &p_screen_rect = Rect2(), DisplayServerEnums::VirtualKeyboardType p_type = DisplayServerEnums::KEYBOARD_TYPE_DEFAULT, int p_max_length = -1, int p_cursor_start = -1, int p_cursor_end = -1) override { libretro::host.want_text(true); }

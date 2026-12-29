@@ -39,6 +39,7 @@ class OS_Libretro : public OS_Unix {
 	};
 	Click last_click;
 	libretro::FingerLook finger_look;
+	libretro::Touches touches;
 
 	bool has_gamepad = false;
 	bool has_drawn = false;
@@ -47,6 +48,8 @@ class OS_Libretro : public OS_Unix {
 	void draw_into_front_end();
 	void set_size(const Size2 &p_size);
 	void read_mouse();
+	void read_touches(const Point2 &p_position);
+	void tell_touch(const libretro::Touches::Change &p_change);
 	void move_mouse(const Point2 &p_position, const Point2 &p_way);
 	void read_mouse_button(int p_button, bool p_is_down);
 	void read_gamepad();
@@ -92,6 +95,7 @@ public:
 	Size2 get_screen_size(int p_screen = -1) const override;
 	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::FRAMES_PER_SECOND; }
 
+	bool has_touchscreen_ui_hint() const override { return libretro::host.has_touch_screen; }
 	bool has_virtual_keyboard() const override { return true; }
 #if VERSION_MINOR >= 6
 	void show_virtual_keyboard(const String &p_existing_text, const Rect2 &p_screen_rect = Rect2(), VirtualKeyboardType p_type = KEYBOARD_TYPE_DEFAULT, int p_max_input_length = -1, int p_cursor_start = -1, int p_cursor_end = -1) override { libretro::host.want_text(true); }

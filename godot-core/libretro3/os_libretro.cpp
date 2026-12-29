@@ -284,15 +284,75 @@ void OS_Libretro::press_key(bool p_is_down, unsigned p_key, uint32_t p_character
 void OS_Libretro::read_mouse() {
 	const Point2 position = Point2(host.pointer(POINTER_X), host.pointer(POINTER_Y)) * get_window_size();
 	const FingerLook::Look look = finger_look.follow(get_ticks_msec(), host.fingers(), position.x, position.y, window.height);
+	read_touches(position);
 	if (mouse_mode == MOUSE_MODE_CAPTURED && look.is_by_finger) {
 		move_mouse(position, Point2(look.x, look.y));
 		read_mouse_button(BUTTON_LEFT, look.is_left_held);
 		read_mouse_button(BUTTON_RIGHT, look.is_right_held);
 		return;
 	}
+	if (mouse_mode != MOUSE_MODE_CAPTURED) {
+		finger_look.forget();
+	}
+	if (touches.is_touched()) {
+		// Godot makes a mouse of the first finger itself.
+		mouse_position = position;
+		input->set_mouse_position(position);
+		read_mouse_button(BUTTON_LEFT, false);
+		read_mouse_button(BUTTON_RIGHT, false);
+		return;
+	}
 	move_mouse(position, position - mouse_position);
 	read_mouse_button(BUTTON_LEFT, host.input(DEVICE_POINTER, 0, POINTER_PRESSED));
 	read_mouse_button(BUTTON_RIGHT, host.input(DEVICE_MOUSE, 0, MOUSE_RIGHT));
+}
+
+void OS_Libretro::read_touches(const Point2 &p_position) {
+	Touch there[TOUCHES];
+	host.read_touches(window.width, window.height, there);
+	const bool is_captured = mouse_mode == MOUSE_MODE_CAPTURED;
+	const bool is_first = !touches.is_touched() && there[0].landing;
+	if (is_first && !is_captured && input->is_emulating_mouse_from_touch()) {
+		// Why: a game for a mouse may look at what is under it before it is pressed.
+		move_mouse(p_position, p_position - mouse_position);
+	}
+	touches.follow(get_ticks_msec(), there, is_captured, window.height, [this](const Touches::Change &p_change) { tell_touch(p_change); });
+}
+
+void OS_Libretro::tell_touch(const Touches::Change &p_change) {
+	const Point2 position(p_change.x, p_change.y);
+	if (p_change.kind == Touches::Kind::DRAWN) {
+		Ref<InputEventScreenDrag> drag;
+		drag.instance();
+		drag->set_index(p_change.finger);
+		drag->set_position(position);
+		drag->set_relative(Vector2(p_change.way_x, p_change.way_y));
+		input->parse_input_event(drag);
+		return;
+	}
+	Ref<InputEventScreenTouch> touch;
+	touch.instance();
+	touch->set_index(p_change.finger);
+	touch->set_position(position);
+	touch->set_pressed(p_change.kind == Touches::Kind::DOWN);
+#if VERSION_MINOR >= 6
+	touch->set_double_tap(p_change.is_double);
+#endif
+	input->parse_input_event(touch);
+#if VERSION_MINOR < 6
+	// Why: this version knows no double tap, so the mouse that it makes of a finger has no double click.
+	if (p_change.is_double && input->is_emulating_mouse_from_touch()) {
+		Ref<InputEventMouseButton> click;
+		click.instance();
+		click->set_position(position);
+		click->set_global_position(position);
+		click->set_button_index(BUTTON_LEFT);
+		click->set_button_mask(BUTTON_MASK_LEFT);
+		click->set_pressed(true);
+		click->set_doubleclick(true);
+		input->parse_input_event(click);
+	}
+#endif
 }
 
 void OS_Libretro::move_mouse(const Point2 &p_position, const Point2 &p_way) {

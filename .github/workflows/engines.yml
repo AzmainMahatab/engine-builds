@@ -939,6 +939,7 @@ jobs:
           git -C source fetch --quiet --depth 1 "$SOURCE" "$COMMIT"
           git -C source checkout --quiet --detach FETCH_HEAD
           g++ -std=c++17 -Wall -Werror -I godot-core/common godot-core/tests/finger_look.cpp -o finger_look && ./finger_look
+          g++ -std=c++17 -Wall -Werror -I godot-core/common godot-core/tests/touches.cpp -o touches && ./touches
           python3 godot-core/change.py source
           git -C source diff
 

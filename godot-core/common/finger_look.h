@@ -60,6 +60,13 @@ public:
 		look.is_by_finger = fingers > 0 || look.is_left_held;
 		return look;
 	}
+
+	// What was touched until now had another meaning, so no click comes from it.
+	void forget() {
+		click_until_ms = 0;
+		is_held = false;
+		is_spent = true;
+	}
 };
 
 } // namespace libretro

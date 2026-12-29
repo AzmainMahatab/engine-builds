@@ -264,6 +264,8 @@ CORE bool retro_load_game(const retro_game_info *p_game) {
 	}
 	// Why: else a letter would also be a button, and the game would take the player for one with a gamepad.
 	host.environment(KEEP_KEYS_APART, nullptr);
+	bool has_touch_screen = false;
+	host.has_touch_screen = host.environment(HAS_TOUCH_SCREEN, &has_touch_screen) && has_touch_screen;
 	std::error_code error;
 	game = std::filesystem::absolute(p_game->path, error).string();
 	if (error) {

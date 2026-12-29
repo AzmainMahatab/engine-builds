@@ -54,10 +54,23 @@ static void a_second_finger_holds_the_right_button_only() {
 	check(!finger.follow(1048, 0, 900, 500, HEIGHT).is_left_held, "no click follows");
 }
 
+static void a_tap_on_a_button_that_starts_the_looking_is_no_click() {
+	FingerLook finger;
+	finger.follow(1000, 1, 100, 100, HEIGHT);
+	finger.forget();
+	check(!finger.follow(1600, 1, 100, 100, HEIGHT).is_left_held, "it does not hold the button either");
+	finger.follow(1616, 0, 100, 100, HEIGHT);
+	finger.forget();
+	check(!finger.follow(1632, 0, 100, 100, HEIGHT).is_left_held, "nor when it was lifted before");
+	finger.follow(1700, 1, 100, 100, HEIGHT);
+	check(finger.follow(1750, 0, 100, 100, HEIGHT).is_left_held, "the next tap clicks");
+}
+
 int main() {
 	a_tap_is_one_click_and_does_not_look();
 	drawing_looks_and_does_not_click();
 	holding_still_holds_the_left_button_also_while_looking();
 	a_second_finger_holds_the_right_button_only();
+	a_tap_on_a_button_that_starts_the_looking_is_no_click();
 	std::puts("finger_look: all as it should be");
 }
