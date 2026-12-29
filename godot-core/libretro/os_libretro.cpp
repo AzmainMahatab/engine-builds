@@ -30,6 +30,17 @@ bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
 	return p_feature == "system_fonts" || p_feature == "pc" || p_feature == "linux" || p_feature == "linuxbsd";
 }
 
+void OS_Libretro::set_renderer(const String &p_method, const String &p_driver) {
+	OS_Libretro *os = static_cast<OS_Libretro *>(get_singleton());
+#if GODOT_VERSION_MINOR < 7
+	os->set_current_rendering_method(p_method);
+	os->set_current_rendering_driver_name(p_driver);
+#else
+	os->set_current_rendering_method(p_method, RENDERING_SOURCE_FALLBACK);
+	os->set_current_rendering_driver_name(p_driver, RENDERING_SOURCE_FALLBACK);
+#endif
+}
+
 Error OS_Libretro::get_entropy(uint8_t *r_buffer, int p_bytes) {
 	// On Android it is seeded by the system, and cannot fail.
 	arc4random_buf(r_buffer, p_bytes);

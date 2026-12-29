@@ -58,5 +58,8 @@ public:
 
 	void give_sound() { audio_driver.give_sound(); }
 
+	// Why here: before 4.4 nothing else than the platform's own class may say what Godot draws with.
+	static void set_renderer(const String &p_method, const String &p_driver);
+
 	explicit OS_Libretro(const libretro::Folders &p_folders);
 };

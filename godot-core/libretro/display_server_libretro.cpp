@@ -1,6 +1,7 @@
 #include "display_server_libretro.h"
 
 #include "libretro_host.h"
+#include "os_libretro.h"
 #include "platform_egl.h"
 
 #include "core/config/engine.h"
@@ -161,16 +162,6 @@ Key key_of(unsigned p_key) {
 #ifdef VULKAN_ENABLED
 const char *COMPATIBILITY = "gl_compatibility";
 
-void tell_godot(const String &p_method, const String &p_driver) {
-#if GODOT_VERSION_MINOR < 7
-	OS::get_singleton()->set_current_rendering_method(p_method);
-	OS::get_singleton()->set_current_rendering_driver_name(p_driver);
-#else
-	OS::get_singleton()->set_current_rendering_method(p_method, OS::RENDERING_SOURCE_FALLBACK);
-	OS::get_singleton()->set_current_rendering_driver_name(p_driver, OS::RENDERING_SOURCE_FALLBACK);
-#endif
-}
-
 // The way of drawing that the player chose, or the one that Godot itself takes for this game on a phone.
 String wanted_method() {
 	const String chosen = chosen_renderer();
@@ -235,14 +226,14 @@ bool DisplayServerLibretro::draw_with_vulkan(const String &p_method) {
 		return false;
 	}
 	// Why before the device: it looks at both to know what it is for.
-	tell_godot(p_method, "vulkan");
+	OS_Libretro::set_renderer(p_method, "vulkan");
 	rendering_device = memnew(GodotDevice);
 #if GODOT_VERSION_MINOR < 3
 	rendering_device->initialize(vulkan_window);
 #else
 	if (rendering_device->initialize(vulkan_window, DisplayServerEnums::MAIN_WINDOW_ID) != OK ||
 			rendering_device->screen_create(DisplayServerEnums::MAIN_WINDOW_ID) != OK) {
-		tell_godot(COMPATIBILITY, "opengl3");
+		OS_Libretro::set_renderer(COMPATIBILITY, "opengl3");
 		return false;
 	}
 #endif
