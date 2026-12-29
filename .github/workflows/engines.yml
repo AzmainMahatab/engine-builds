@@ -7,7 +7,7 @@ on:
       made:
         description: What to make
         type: choice
-        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, krkr2-core, onscripter-core, ruffle-core]
+        options: [mgba-core, gpsp-core, vbam-core, easyrpg-core, glibc-libraries, mkxp-z, mkxp-z-core, krkr2, krkr2-core, onscripter-core, ruffle-core, godot-core]
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
         type: string
@@ -900,9 +900,79 @@ jobs:
           path: engines/*
           if-no-files-found: error
 
+  godot-core:
+    name: Godot core (${{ matrix.abi }})
+    if: inputs.made == 'godot-core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SOURCE: https://github.com/godotengine/godot
+      VERSION: "4.8"
+      COMMIT: 6b1d9928daae3867beddb1110a99468b4b09cf34
+      # The one that Godot itself is made with.
+      NDK_VERSION: 29.0.14206865
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, arch: arm64 }
+          - { abi: x86_64, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          pip install --break-system-packages scons==4.10.1
+
+      # The core is a platform of its own that is built among those of Godot.
+      - name: Source
+        run: |
+          git init --quiet source
+          git -C source fetch --quiet --depth 1 "$SOURCE" "$COMMIT"
+          git -C source checkout --quiet --detach FETCH_HEAD
+          python3 godot-core/change.py source
+          git -C source diff
+
+      - uses: actions/cache@v5
+        with:
+          path: scons-cache
+          key: godot-core-${{ matrix.abi }}-${{ env.COMMIT }}-${{ github.run_id }}
+          restore-keys: godot-core-${{ matrix.abi }}-${{ env.COMMIT }}-
+
+      - name: Build
+        run: |
+          cd source
+          scons platform=libretro arch=${{ matrix.arch }} target=template_release cache_path="$GITHUB_WORKSPACE/scons-cache" -k
+
+      - name: Pack
+        run: |
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p packed engines
+          ls -l source/bin
+          cp source/bin/*godot_libretro*.so packed/godot_libretro.so
+          "$tools/llvm-strip" --strip-unneeded packed/godot_libretro.so
+          "$tools/llvm-readelf" -dlW packed/godot_libretro.so | grep -E 'NEEDED|LOAD|TEXTREL|FLAGS'
+          test "$("$tools/llvm-nm" -D --defined-only packed/godot_libretro.so | grep -c ' T retro_')" = 25
+          if "$tools/llvm-readelf" -dW packed/godot_libretro.so | grep -q 'libc++_shared'; then exit 1; fi
+          cp source/LICENSE.txt source/COPYRIGHT.txt packed/
+          cp -r godot-core packed/source
+          printf 'Godot %s as a core of libretro for Android (%s)\nLicence: MIT, see LICENSE.txt, and COPYRIGHT.txt for its parts\nSource: %s/tree/%s, changed by the folder source beside this\n' \
+            "$VERSION" "${{ matrix.abi }}" "$SOURCE" "$COMMIT" > packed/ABOUT.txt
+          find packed -exec touch --date=2000-01-01T00:00:00Z {} +
+          cd packed && find . -type f | LC_ALL=C sort | TZ=UTC zip -X -9 -q "../engines/godot-core-$VERSION-android-${{ matrix.abi }}.zip" -@
+          ls -l ../engines
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: godot-core-${{ matrix.abi }}
+          path: engines/*
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, krkr2-core, onscripter-core, mkxp-z-ruby, mkxp-z-core, ruffle-core]
+    needs: [mgba-core, gba-core, easyrpg-core, glibc-libraries, mkxp-z, krkr2, krkr2-core, onscripter-core, mkxp-z-ruby, mkxp-z-core, ruffle-core, godot-core]
     # Why not the usual condition: the one that was not asked for is skipped.
     if: >-
       !cancelled() && inputs.release != '' && !contains(needs.*.result, 'failure')
