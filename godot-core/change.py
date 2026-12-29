@@ -1,7 +1,7 @@
 """Adds the platform "libretro" to a source tree of Godot 4: change.py <folder of Godot>.
 
-Godot takes a new platform as a folder. Only one of its own files names the platforms: the one that decides who gets
-the functions of OpenGL looked up while the program runs.
+Godot takes a new platform as a folder. Two of its own files name the platforms that they do something for: the one that
+has the functions of OpenGL looked up while the program runs, and the one that adds the part of zstd in assembly.
 """
 
 import shutil
@@ -22,6 +22,8 @@ def main() -> None:
     lookup = godot / "drivers" / "gl_context" / "SCsub"
     replace(lookup, '["macos", "windows", "linuxbsd"]', '["macos", "windows", "linuxbsd", "libretro"]')
     replace(lookup, 'env["platform"] == "linuxbsd"', 'env["platform"] in ["linuxbsd", "libretro"]')
+    known = '["android", "ios", "linuxbsd", "macos", "windows"]'
+    replace(godot / "core" / "SCsub", known, known.replace('"linuxbsd"', '"libretro", "linuxbsd"'))
 
 
 if __name__ == "__main__":
