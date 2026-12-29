@@ -55,6 +55,23 @@ constexpr int GAMEPAD[] = {
 	JOY_R3,
 };
 
+// How far a stick or a trigger is moved, which older versions are also told the smallest value of.
+#if VERSION_MINOR >= 5
+float stick(float p_value) {
+	return p_value;
+}
+float pressed(float p_value) {
+	return p_value;
+}
+#else
+InputDefault::JoyAxis stick(float p_value) {
+	return { -1, p_value };
+}
+InputDefault::JoyAxis pressed(float p_value) {
+	return { 0, p_value };
+}
+#endif
+
 // From the number of libretro, which is that of SDL 1.
 unsigned key_of(unsigned p_key) {
 	if (p_key >= 'a' && p_key <= 'z') {
@@ -216,11 +233,13 @@ bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
 	return p_feature == "pc" || p_feature == "s3tc";
 }
 
+#if VERSION_MINOR >= 5
 Error OS_Libretro::get_entropy(uint8_t *r_buffer, int p_bytes) {
 	// On Android it is seeded by the system, and cannot fail.
 	arc4random_buf(r_buffer, p_bytes);
 	return OK;
 }
+#endif
 
 void OS_Libretro::set_size(const Size2 &p_size) {
 	window.width = CLAMP(int(p_size.x), 1, LONGEST_SIDE);
@@ -266,7 +285,9 @@ void OS_Libretro::press_key(bool p_is_down, unsigned p_key, uint32_t p_character
 	event->set_pressed(p_is_down);
 	event->set_echo(p_is_down && held_keys.count(p_key));
 	event->set_scancode(key);
+#if VERSION_MINOR >= 4
 	event->set_physical_scancode(key);
+#endif
 	event->set_unicode(p_is_down && is_text ? p_character : 0);
 	if (p_is_down) {
 		held_keys.insert(p_key);
@@ -334,19 +355,23 @@ void OS_Libretro::read_gamepad() {
 	for (unsigned button = 0; button < std::size(GAMEPAD); button++) {
 		input->joy_button(0, GAMEPAD[button], host.input(DEVICE_JOYPAD, 0, button));
 	}
-	input->joy_axis(0, JOY_ANALOG_LX, host.axis(ANALOG_LEFT, ANALOG_X));
-	input->joy_axis(0, JOY_ANALOG_LY, host.axis(ANALOG_LEFT, ANALOG_Y));
-	input->joy_axis(0, JOY_ANALOG_RX, host.axis(ANALOG_RIGHT, ANALOG_X));
-	input->joy_axis(0, JOY_ANALOG_RY, host.axis(ANALOG_RIGHT, ANALOG_Y));
-	input->joy_axis(0, JOY_ANALOG_L2, host.trigger(JOYPAD_L2));
-	input->joy_axis(0, JOY_ANALOG_R2, host.trigger(JOYPAD_R2));
+	input->joy_axis(0, JOY_ANALOG_LX, stick(host.axis(ANALOG_LEFT, ANALOG_X)));
+	input->joy_axis(0, JOY_ANALOG_LY, stick(host.axis(ANALOG_LEFT, ANALOG_Y)));
+	input->joy_axis(0, JOY_ANALOG_RX, stick(host.axis(ANALOG_RIGHT, ANALOG_X)));
+	input->joy_axis(0, JOY_ANALOG_RY, stick(host.axis(ANALOG_RIGHT, ANALOG_Y)));
+	input->joy_axis(0, JOY_ANALOG_L2, pressed(host.trigger(JOYPAD_L2)));
+	input->joy_axis(0, JOY_ANALOG_R2, pressed(host.trigger(JOYPAD_R2)));
 }
 
 void OS_Libretro::process_events() {
 	draw_into_front_end();
 	read_mouse();
 	read_gamepad();
+#if VERSION_MINOR >= 4
 	input->flush_buffered_events();
+#else
+	input->flush_accumulated_events();
+#endif
 }
 
 void OS_Libretro::ask_to_close() {

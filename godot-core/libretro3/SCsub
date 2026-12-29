@@ -5,6 +5,6 @@ files = ["audio_driver_libretro.cpp", "core_libretro.cpp", "os_libretro.cpp"]
 
 # Godot 3 itself is of an older C++, whose library knows no paths of files.
 env_libretro = env.Clone()
-env_libretro.Append(CXXFLAGS=["-std=gnu++17"])
+env_libretro.Append(CXXFLAGS=["-std=gnu++17", "-Wno-register"])
 
 env_libretro.add_shared_library("#bin/godot_libretro", [env_libretro.SharedObject(file) for file in files])

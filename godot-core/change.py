@@ -1,4 +1,4 @@
-"""Adds the platform "libretro" to a source tree of Godot 3.5, 3.6 or 4.2 to 4.8: change.py <folder of Godot>.
+"""Adds the platform "libretro" to a source tree of Godot 3.1 to 3.6 or 4.2 to 4.8: change.py <folder of Godot>.
 
 Godot takes a new platform as a folder. Two of its own files name the platforms that they do something for: the one that
 has the functions of OpenGL looked up while the program runs, and the one that adds the part of zstd in assembly.
@@ -95,22 +95,26 @@ def draw_as_on_android(godot: Path) -> None:
         )
         # Why: a chip that has S3TC takes such a picture as it is. Godot's reason against it, a game that was packed for
         # Android without those pictures, does not hold for one that was packed for a computer.
-        replace_once(
-            folder / f"rasterizer_storage_{renderer}.cpp",
-            "#if defined(ANDROID_ENABLED) || defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
-            "#if defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
-        )
+        storage = folder / f"rasterizer_storage_{renderer}.cpp"
+        if "s3tc_supported = false" in storage.read_text(encoding="utf-8"):  # Since 3.4.
+            replace_once(
+                storage,
+                "#if defined(ANDROID_ENABLED) || defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
+                "#if defined(IPHONE_ENABLED)\n\tconfig.s3tc_supported = false;",
+            )
 
 
 def change_three(godot: Path) -> None:
     # Every platform has one, for the editor.
     shutil.copy(godot / "platform" / "x11" / "logo.png", godot / "platform" / "libretro")
     draw_as_on_android(godot)
-    replace_once(
-        godot / "core" / "SCsub",
-        '["android", "iphone", "osx", "server", "x11"]',
-        '["android", "iphone", "libretro", "osx", "server", "x11"]',
-    )
+    core = godot / "core" / "SCsub"
+    if "huf_decompress_amd64.S" in core.read_text(encoding="utf-8"):  # Older ones have no zstd in assembly.
+        replace_once(
+            core,
+            '["android", "iphone", "osx", "server", "x11"]',
+            '["android", "iphone", "libretro", "osx", "server", "x11"]',
+        )
 
 
 def change_four(godot: Path) -> None:
