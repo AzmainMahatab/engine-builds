@@ -65,15 +65,10 @@ public:
 	String get_config_path() const override { return settings; }
 	String get_cache_path() const override { return settings; }
 
-#if VERSION_MINOR >= 2
 	// The front end decides when the next picture is due.
 	void add_frame_delay(bool p_can_draw) override {}
-#endif
 
-#if VERSION_MINOR >= 5
 	Error get_entropy(uint8_t *r_buffer, int p_bytes) override;
-	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::FRAMES_PER_SECOND; }
-#endif
 	Error shell_open(String p_uri) override { return ERR_UNAVAILABLE; }
 
 	int get_current_video_driver() const override { return video_driver; }
@@ -90,6 +85,7 @@ public:
 	bool is_window_fullscreen() const override { return window.fullscreen; }
 	bool is_window_maximized() const override { return false; }
 	Size2 get_screen_size(int p_screen = -1) const override;
+	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::FRAMES_PER_SECOND; }
 
 	void set_mouse_mode(MouseMode p_mode) override { mouse_mode = p_mode; }
 	MouseMode get_mouse_mode() const override { return mouse_mode; }

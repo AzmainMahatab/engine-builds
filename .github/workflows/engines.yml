@@ -11,7 +11,7 @@ on:
       godot:
         description: Which Godot, for godot-core
         type: choice
-        options: ['4.8', '4.7.2', '4.6.3', '4.5.2', '4.4.1', '4.3', '4.2.2', '3.6.3', '3.5.3', '3.4.5', '3.3.4', '3.2.3', '3.1.2']
+        options: ['4.8', '4.7.2', '4.6.3', '4.5.2', '4.4.1', '4.3', '4.2.2', '3.6.3', '3.5.3']
         default: '4.8'
       release:
         description: Name of a new release for the archives, such as easyrpg-core-0.8.2-1 or glibc-libraries-1. Empty publishes nothing.
@@ -914,9 +914,9 @@ jobs:
       SOURCE: https://github.com/godotengine/godot
       VERSION: ${{ inputs.godot }}
       COMMIT: >-
-        ${{ fromJSON('{"4.8": "6b1d9928daae3867beddb1110a99468b4b09cf34", "4.7.2": "ed1daf0bf001b61586d9930840f2f1394092c079", "4.6.3": "35e80b3a8822a9df9be390814b62f44c0a9c69e8", "4.5.2": "6ce3de25aa58466e14ef354703ba8d9791a417da", "4.4.1": "49a5bc7b616bd04689a2c89e89bda41f50241464", "4.3": "77dcf97d82cbfe4e4615475fa52ca03da645dbd8", "4.2.2": "15073afe3856abd2aa1622492fe50026c7d63dc1", "3.6.3": "a3378686f7196db78d7b3cc7947f72a13bc4864c", "3.5.3": "6c814135b69d4e703956bacc2073b4b179ff5a00", "3.4.5": "f9ac000d5dc0d1014fa347fb2f23069b294d511a", "3.3.4": "faf3f883d1a25ec8a2b7a31ecc9e3363613b2478", "3.2.3": "31d0f8ad8d5cf50a310ee7e8ada4dcdb4510690b", "3.1.2": "0587df4aa5f2977350cc80b1522cdc1e483c4515"}')[inputs.godot] }}
+        ${{ fromJSON('{"4.8": "6b1d9928daae3867beddb1110a99468b4b09cf34", "4.7.2": "ed1daf0bf001b61586d9930840f2f1394092c079", "4.6.3": "35e80b3a8822a9df9be390814b62f44c0a9c69e8", "4.5.2": "6ce3de25aa58466e14ef354703ba8d9791a417da", "4.4.1": "49a5bc7b616bd04689a2c89e89bda41f50241464", "4.3": "77dcf97d82cbfe4e4615475fa52ca03da645dbd8", "4.2.2": "15073afe3856abd2aa1622492fe50026c7d63dc1", "3.6.3": "a3378686f7196db78d7b3cc7947f72a13bc4864c", "3.5.3": "6c814135b69d4e703956bacc2073b4b179ff5a00"}')[inputs.godot] }}
       # The ones that Godot itself is made with: the parts of 3 and 4.2 are older than what later compilers refuse.
-      NDK_VERSION: ${{ (startsWith(inputs.godot, '3.') || inputs.godot == '4.2.2') && '23.2.8568313' || '29.0.14206865' }}
+      NDK_VERSION: ${{ contains(fromJSON('["4.2.2", "3.6.3", "3.5.3"]'), inputs.godot) && '23.2.8568313' || '29.0.14206865' }}
     strategy:
       fail-fast: false
       matrix:
