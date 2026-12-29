@@ -103,6 +103,8 @@ def draw_as_on_android(godot: Path) -> None:
 
 
 def change_three(godot: Path) -> None:
+    # Every platform has one, for the editor.
+    shutil.copy(godot / "platform" / "x11" / "logo.png", godot / "platform" / "libretro")
     draw_as_on_android(godot)
     replace_once(
         godot / "core" / "SCsub",
