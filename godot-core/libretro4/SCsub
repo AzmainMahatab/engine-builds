@@ -3,6 +3,7 @@ Import("env")
 
 files = [
     "audio_driver_libretro.cpp",
+    "chip_pictures.cpp",
     "core_libretro.cpp",
     "display_server_libretro.cpp",
     "os_libretro.cpp",

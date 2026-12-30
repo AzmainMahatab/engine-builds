@@ -50,6 +50,8 @@ constexpr unsigned KEEP_KEYS_APART = 0x20000 | 0x4b02;
 constexpr unsigned HAS_TOUCH_SCREEN = 0x20000 | 0x4b03;
 
 constexpr int PIXELS_XRGB8888 = 1;
+// In place of the rows of a picture that is in the canvas of the front end.
+inline const void *const DRAWN_BY_CHIP = reinterpret_cast<const void *>(std::intptr_t(-1));
 constexpr unsigned CONTEXT_OPENGL_ES_3 = 4;
 
 using Environment = bool (*)(unsigned p_question, void *p_data);

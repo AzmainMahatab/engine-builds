@@ -474,6 +474,5 @@ void DisplayServerLibretro::show() {
 	}
 #endif
 	// Why without rows: a game that shows the same again is not drawn again.
-	const void *drawn_by_chip = reinterpret_cast<const void *>(-1);
-	host.video(std::exchange(has_drawn, false) ? drawn_by_chip : nullptr, window_size.x, window_size.y, 0);
+	host.video(std::exchange(has_drawn, false) ? DRAWN_BY_CHIP : nullptr, window_size.x, window_size.y, 0);
 }

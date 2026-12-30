@@ -11,7 +11,8 @@
 #endif
 
 // Godot draws with Vulkan as for a window, and this answers in place of the window: its pictures lie in memory of the
-// graphics chip, and each finished one is copied to where the front end can read it.
+// graphics chip. Each finished one is drawn into the canvas of the front end, or copied to where the front end can read
+// it when the driver shares no memory between Vulkan and OpenGL ES.
 // Why at the functions of Vulkan: Godot looks up those of a window by name, in one place, so nothing of it is changed.
 #if GODOT_VERSION_MINOR < 3
 class VulkanWindowLibretro : public VulkanContext {
@@ -38,7 +39,7 @@ namespace libretro {
 
 // A picture that Godot has finished, with rows from the top.
 struct Finished {
-	const void *rows = nullptr; // Nothing, when there is none.
+	const void *rows = nullptr; // Nothing, when there is none. `DRAWN_BY_CHIP` when it is in the canvas.
 	uint32_t width = 0;
 	uint32_t height = 0;
 	uint32_t pitch = 0;
