@@ -222,19 +222,24 @@ jobs:
           retention-days: 5
 
   easyrpg-core:
-    name: EasyRPG core (${{ matrix.abi }})
+    name: EasyRPG core (${{ matrix.target }})
     if: inputs.made == 'easyrpg-core'
-    runs-on: ubuntu-24.04
+    # For Linux an older Ubuntu, so that the core also loads on systems with an older glibc.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, x86_64]
+        include:
+          - { target: linux-x86_64, runner: ubuntu-22.04 }
+          - { target: android-arm64-v8a, runner: ubuntu-24.04 }
+          - { target: android-x86_64, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@v7
 
       # Why this one and not the newest: another compiler gives another archive from the same source.
       - name: Install the NDK
+        if: startsWith(matrix.target, 'android')
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
@@ -242,11 +247,11 @@ jobs:
       - name: Build the core
         run: |
           pipx run --spec uv==0.14.0 uv run easyrpg/build.py \
-            --abi ${{ matrix.abi }} --work "$RUNNER_TEMP/easyrpg-core" --output build/engines
+            --target ${{ matrix.target }} --work "$RUNNER_TEMP/easyrpg-core" --output build/engines
 
       - uses: actions/upload-artifact@v7
         with:
-          name: easyrpg-core-${{ matrix.abi }}
+          name: easyrpg-core-${{ matrix.target }}
           path: build/engines/*
           if-no-files-found: error
           retention-days: 5
