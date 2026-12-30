@@ -331,7 +331,7 @@ void DisplayServerLibretro::read_mouse() {
 		return;
 	}
 	move_mouse(position, position - mouse_position);
-	read_mouse_button(MouseButton::LEFT, host.input(DEVICE_POINTER, 0, POINTER_PRESSED));
+	read_mouse_button(MouseButton::LEFT, host.is_left_pressed());
 	read_mouse_button(MouseButton::RIGHT, host.input(DEVICE_MOUSE, 0, MOUSE_RIGHT));
 }
 

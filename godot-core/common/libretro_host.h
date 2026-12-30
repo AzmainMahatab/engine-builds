@@ -139,6 +139,12 @@ struct Host {
 	// None for a mouse, and for a front end that does not tell.
 	int fingers() const { return input(DEVICE_POINTER, 0, POINTER_COUNT); }
 
+	// Why not while there are fingers: they are told as touches, and the front end says that something is pressed for one
+	// picture longer, so that no short tap is lost.
+	bool is_left_pressed() const {
+		return input(DEVICE_POINTER, 0, POINTER_PRESSED) && !(has_touch_screen && fingers() > 0);
+	}
+
 	// A keyboard comes on the screen, or goes.
 	void want_text(bool p_is_wanted) const { environment(WANT_TEXT, &p_is_wanted); }
 
