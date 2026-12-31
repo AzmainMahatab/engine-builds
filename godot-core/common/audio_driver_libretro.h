@@ -6,7 +6,8 @@
 #include <mutex>
 #include <vector>
 
-// Mixes on the thread of the front end, as much for each picture as it lasts.
+// Mixes whenever the front end asks for sound, on whichever thread that is, so a picture that takes long is not heard.
+// For a front end that never asks it mixes as much for each picture as that lasts.
 class AudioDriverLibretro : public AudioDriver {
 	std::recursive_mutex mutex;
 	std::vector<int32_t> mixed;
@@ -25,5 +26,10 @@ public:
 	void unlock() override;
 	void finish() override;
 
-	void give_sound();
+	// Offers the front end to ask. Before the game is loaded.
+	static void offer();
+
+	// Mixes the sound of one picture and gives it to the front end.
+	void give();
+	void give_with_picture();
 };

@@ -115,7 +115,7 @@ public:
 	OS_Libretro &get_window() { return *this; }
 	bool begin_game();
 	void end_game();
-	void give_sound() { audio_driver.give_sound(); }
+	void give_sound() { audio_driver.give_with_picture(); }
 	void press_key(bool p_is_down, unsigned p_key, uint32_t p_character);
 	void process_events();
 	void ask_to_close();

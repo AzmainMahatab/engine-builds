@@ -41,6 +41,7 @@ constexpr unsigned SET_KEYBOARD_CALLBACK = 12;
 constexpr unsigned SET_HW_RENDER = 14;
 constexpr unsigned GET_VARIABLE = 15;
 constexpr unsigned GET_SAVE_DIRECTORY = 31;
+constexpr unsigned SET_AUDIO_CALLBACK = 22;
 constexpr unsigned SET_SYSTEM_AV_INFO = 32;
 constexpr unsigned SET_CORE_OPTIONS = 53;
 
@@ -71,6 +72,11 @@ using Function = void (*)();
 
 struct KeyboardCallback {
 	void (*callback)(bool p_is_down, unsigned p_key, std::uint32_t p_character, std::uint16_t p_modifiers);
+};
+
+struct AudioCallback {
+	void (*callback)();
+	void (*set_state)(bool p_is_wanted);
 };
 
 struct Graphics {

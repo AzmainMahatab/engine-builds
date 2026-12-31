@@ -5,6 +5,20 @@
 namespace {
 constexpr int CHANNELS = 2;
 constexpr int FRAMES = libretro::SAMPLE_RATE / libretro::FRAMES_PER_SECOND;
+
+// Why with a lock of its own: Godot makes and ends its driver on another thread than the one that asks.
+std::mutex asking;
+AudioDriverLibretro *asked = nullptr;
+bool may_ask = false;
+
+void make_sound() {
+	std::lock_guard<std::mutex> guard(asking);
+	if (asked) {
+		asked->give();
+	}
+}
+
+void set_wanted(bool) {}
 } // namespace
 
 Error AudioDriverLibretro::init() {
@@ -13,8 +27,17 @@ Error AudioDriverLibretro::init() {
 	return OK;
 }
 
+void AudioDriverLibretro::offer() {
+	static libretro::AudioCallback callback = { make_sound, set_wanted };
+	may_ask = libretro::host.environment(libretro::SET_AUDIO_CALLBACK, &callback);
+}
+
 void AudioDriverLibretro::start() {
 	is_active = true;
+	if (may_ask) {
+		std::lock_guard<std::mutex> guard(asking);
+		asked = this;
+	}
 }
 
 int AudioDriverLibretro::get_mix_rate() const {
@@ -30,13 +53,18 @@ void AudioDriverLibretro::unlock() {
 }
 
 void AudioDriverLibretro::finish() {
+	std::lock_guard<std::mutex> guard(asking);
+	asked = nullptr;
 	is_active = false;
 }
 
-void AudioDriverLibretro::give_sound() {
-	if (!is_active) {
-		return;
+void AudioDriverLibretro::give_with_picture() {
+	if (is_active && !may_ask) {
+		give();
 	}
+}
+
+void AudioDriverLibretro::give() {
 	lock();
 	audio_server_process(FRAMES, mixed.data());
 	unlock();

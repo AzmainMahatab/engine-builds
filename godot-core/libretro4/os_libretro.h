@@ -65,7 +65,7 @@ public:
 	DisplayServerLibretro &get_window() { return *DisplayServerLibretro::get_singleton(); }
 	bool begin_game();
 	void end_game();
-	void give_sound() { audio_driver.give_sound(); }
+	void give_sound() { audio_driver.give_with_picture(); }
 
 	// Why here: before 4.4 nothing else than the platform's own class may say what Godot draws with.
 	static void set_renderer(const String &p_method, const String &p_driver);

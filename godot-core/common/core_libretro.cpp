@@ -258,6 +258,7 @@ CORE bool retro_load_game(const retro_game_info *p_game) {
 		std::fprintf(stderr, "the front end has no folder for the game to write to\n");
 		return false;
 	}
+	AudioDriverLibretro::offer();
 	KeyboardCallback keyboard = { take_key };
 	if (!host.environment(SET_KEYBOARD_CALLBACK, &keyboard)) {
 		std::fprintf(stderr, "the front end has no keyboard\n");
