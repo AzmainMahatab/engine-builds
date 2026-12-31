@@ -194,11 +194,62 @@ def share_stores(godot: Path) -> None:
         replace_once(source, "glDrawArrays(prim[p_points], 0, p_points);", "glDrawArrays(prim[p_points], first, p_points);")
 
 
+def share_batches(godot: Path) -> None:
+    """Has the joined pictures in 2D lie one after the other in one buffer too. Godot takes a new one for each batch."""
+    for renderer in ("gles2", "gles3"):
+        header = godot / "drivers" / renderer / f"rasterizer_canvas_{renderer}.h"
+        source = header.with_suffix(".cpp")
+        replace_once(
+            header,
+            "\t// low level batch funcs\n",
+            "\tShapeStore batches{ GL_ARRAY_BUFFER };\n"
+            "\t// Where in that buffer the current batches begin, in corners.\n"
+            "\tuint32_t batches_first = 0;\n"
+            "\tvoid _put_batches(const void *p_corners, uint32_t p_corner_size, uint32_t p_count);\n\n"
+            "\t// low level batch funcs\n",
+        )
+        replace_once(
+            source,
+            "\t// orphan the old (for now)\n\tif (bdata.buffer_mode_batch_upload_send_null) {\n"
+            "\t\tglBufferData(GL_ARRAY_BUFFER, 0, nullptr, buffer_usage_flag); // GL_DYNAMIC_DRAW);\n\t}\n\n",
+            "",
+        )
+        replace_each(source, r"\t// usage flag is a project setting\n\tGLenum [^}]+\}\n\n", "", 1)
+        replace_each(
+            source,
+            r"glBufferData\(GL_ARRAY_BUFFER, sizeof\((Batch\w+)\) \* ([\w.]+)\.size\(\), (.+), buffer_usage_flag\);",
+            r"_put_batches(\3, sizeof(\1), \2.size());",
+            5,
+        )
+        name = renderer.upper()
+        # Why four: the corners of a picture are named by numbers that are made once, four for each. Those reach no further
+        # than the longest batch, so the next ones begin at the start again when they would go beyond.
+        replace_once(
+            source,
+            f"void RasterizerCanvas{name}::_batch_upload_buffers() {{\n",
+            f"void RasterizerCanvas{name}::_put_batches(const void *p_corners, uint32_t p_corner_size, uint32_t p_count) {{\n"
+            "\tconst uint32_t end = bdata.vertex_buffer_size_units * p_corner_size;\n"
+            "\tbatches_first = batches.put(p_corners, p_count * p_corner_size, 4 * p_corner_size, end) / p_corner_size;\n"
+            "}\n\n"
+            f"void RasterizerCanvas{name}::_batch_upload_buffers() {{\n",
+        )
+        replace_each(source, r"int64_t offset = p_batch\.first_vert( \* 3)?;", r"int64_t offset = (batches_first + p_batch.first_vert)\1;", 3)
+    # What all of a layer has in common, which is the same for every layer of a picture and was sent when that began.
+    replace_once(
+        godot / "drivers" / "gles3" / "rasterizer_canvas_gles3.cpp",
+        "\tglBindBuffer(GL_UNIFORM_BUFFER, state.canvas_item_ubo);\n"
+        "\tglBufferData(GL_UNIFORM_BUFFER, sizeof(CanvasItemUBO), &state.canvas_item_ubo_data, _buffer_upload_usage_flag);\n"
+        "\tglBindBuffer(GL_UNIFORM_BUFFER, 0);\n\n",
+        "",
+    )
+
+
 def change_three(godot: Path) -> None:
     # Every platform has one, for the editor.
     shutil.copy(godot / "platform" / "x11" / "logo.png", godot / "platform" / "libretro")
     draw_as_on_android(godot)
     share_stores(godot)
+    share_batches(godot)
     # The decoder of videos has parts for the processors of Android.
     replace_all(
         godot / "modules" / "webm" / "libvpx" / "SCsub",
