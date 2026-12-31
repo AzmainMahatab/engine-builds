@@ -48,6 +48,13 @@ constexpr unsigned SET_CORE_OPTIONS = 53;
 constexpr unsigned WANT_TEXT = 0x20000 | 0x4b01;
 constexpr unsigned KEEP_KEYS_APART = 0x20000 | 0x4b02;
 constexpr unsigned HAS_TOUCH_SCREEN = 0x20000 | 0x4b03;
+// The `VkInstance` to draw with, which stays that of the front end. All instance extensions of the device are on in it.
+// Why given: the driver of a chip may need rights of Android to make one, which the front end has given up since.
+constexpr unsigned GET_VULKAN = 0x20000 | 0x4b04;
+// Memory of the graphics chip for a `WantedPicture`. It is told back as the `AHardwareBuffer *` itself.
+// Both only on the thread that runs the core.
+constexpr unsigned LEND_PICTURE = 0x20000 | 0x4b05;
+constexpr unsigned TAKE_PICTURE_BACK = 0x20000 | 0x4b06;
 
 constexpr int PIXELS_XRGB8888 = 1;
 // In place of the rows of a picture that is in the canvas of the front end.
@@ -79,6 +86,12 @@ struct Graphics {
 	bool cache_context;
 	void (*context_destroy)();
 	bool debug_context;
+};
+
+struct WantedPicture {
+	unsigned width;
+	unsigned height;
+	void *buffer; // The answer, an `AHardwareBuffer` with a byte each for red, green, blue and opacity.
 };
 
 struct Variable {

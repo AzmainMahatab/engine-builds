@@ -468,8 +468,9 @@ void DisplayServerLibretro::ask_to_close() {
 void DisplayServerLibretro::show() {
 #ifdef VULKAN_ENABLED
 	if (vulkan_window) {
-		const Finished finished = take_finished();
-		host.video(finished.rows, finished.width, finished.height, finished.pitch);
+		const std::optional<Size2i> drawn = draw_finished();
+		const Size2i size = drawn.value_or(Size2i());
+		host.video(drawn ? DRAWN_BY_CHIP : nullptr, size.x, size.y, 0);
 		return;
 	}
 #endif

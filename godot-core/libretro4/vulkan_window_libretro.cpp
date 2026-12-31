@@ -5,60 +5,48 @@
 #include "chip_pictures.h"
 #include "libretro_host.h"
 
+#include <vulkan/vulkan_android.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <deque>
-#include <initializer_list>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
 
-using libretro::Finished;
-
 namespace {
 
-// As the front end takes its pixels, and as OpenGL ES has them.
-constexpr VkFormat READ_FORMAT = VK_FORMAT_B8G8R8A8_UNORM;
-constexpr VkFormat SHARED_FORMAT = VK_FORMAT_R8G8B8A8_UNORM;
-constexpr uint32_t PIXEL_BYTES = 4;
+constexpr VkFormat FORMAT = VK_FORMAT_R8G8B8A8_UNORM; // That of the memory that the front end lends.
 
-// One that Godot draws, one that is copied, and one that is ready.
-constexpr uint32_t FEWEST_PICTURES = 3;
-constexpr uint32_t MOST_PICTURES = 8;
+// One that Godot draws, one that is finished, and one that OpenGL ES reads.
+// Why no more: Android gives the front end only a few for all that it shows.
+constexpr uint32_t PICTURES = 3;
 constexpr uint32_t LONGEST_SIDE = 4096; // Every device has as much.
 constexpr uint32_t TRIED_SIDE = 64;
 
-constexpr VkExternalMemoryHandleTypeFlagBits FILE_OF_MEMORY = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
-// Why more than Godot asks for: with these a picture was seen to arrive whole on the other side.
-constexpr VkImageUsageFlags SHARED_USAGE = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
-		VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+constexpr VkExternalMemoryHandleTypeFlagBits MEMORY_OF_ANDROID = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+// What a device needs to draw into the memory of the front end, beside Vulkan 1.1.
+constexpr const char *NEEDED_EXTENSIONS[] = {
+	VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
+	VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
+};
 
 constexpr VkImageSubresourceRange WHOLE = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-
-// Where a finished picture goes.
-enum class Way {
-	CANVAS, // OpenGL ES reads the picture itself.
-	COPY, // The processor reads a copy.
-};
 
 struct Picture {
 	VkImage image = VK_NULL_HANDLE;
 	VkDeviceMemory image_memory = VK_NULL_HANDLE;
-	libretro::ChipPicture on_chip; // Only for the canvas, and what follows only for a copy.
-	VkBuffer copy = VK_NULL_HANDLE;
-	VkDeviceMemory copy_memory = VK_NULL_HANDLE;
-	const void *rows = nullptr;
+	libretro::ChipPicture on_chip;
 	VkCommandBuffer commands = VK_NULL_HANDLE;
-	VkFence done = VK_NULL_HANDLE; // Drawn, and copied if it has to be.
+	VkFence done = VK_NULL_HANDLE; // Drawn.
 	bool is_free = true;
 };
 
 struct Pictures {
 	VkDevice device = VK_NULL_HANDLE;
-	Way way = Way::COPY;
 	VkExtent2D size = {};
 	VkCommandPool pool = VK_NULL_HANDLE;
 	std::vector<Picture> all;
@@ -83,9 +71,8 @@ struct Vulkan {
 	PFN_vkQueueSubmit submit = nullptr;
 	PFN_vkQueueWaitIdle wait_for_queue = nullptr;
 	PFN_vkDeviceWaitIdle wait_for_device = nullptr;
-	VkDevice device = VK_NULL_HANDLE;
-	PFN_vkGetMemoryFdKHR file_of_memory = nullptr; // Nothing, when the driver gives no memory away.
-	std::optional<Way> way; // Once it was tried.
+	PFN_vkGetAndroidHardwareBufferPropertiesANDROID about_memory = nullptr;
+	bool is_of_host = false; // Whether the front end has made the instance.
 };
 
 // Why never destroyed: threads of Godot can outlive the objects of this library.
@@ -114,92 +101,45 @@ VkResult offer(const T (&p_known)[N], uint32_t *r_count, T *r_given) {
 	return given < N ? VK_INCOMPLETE : VK_SUCCESS;
 }
 
-// The kind of memory that has all of the first, and of the second as well if there is one.
-std::optional<uint32_t> memory_kind(uint32_t p_allowed, VkMemoryPropertyFlags p_needed, VkMemoryPropertyFlags p_better) {
-	VkPhysicalDeviceMemoryProperties memory;
-	VK(vkGetPhysicalDeviceMemoryProperties)(vulkan.chip, &memory);
-	for (const VkMemoryPropertyFlags wanted : { p_needed | p_better, p_needed }) {
-		for (uint32_t kind = 0; kind < memory.memoryTypeCount; kind++) {
-			if ((p_allowed >> kind & 1) && (memory.memoryTypes[kind].propertyFlags & wanted) == wanted) {
-				return kind;
-			}
-		}
-	}
-	return std::nullopt;
-}
-
-VkResult allocate(VkDevice p_device, const VkMemoryRequirements &p_needed, VkMemoryPropertyFlags p_flags, VkMemoryPropertyFlags p_better, VkDeviceMemory *r_memory, const void *p_more = nullptr) {
-	const std::optional<uint32_t> kind = memory_kind(p_needed.memoryTypeBits, p_flags, p_better);
-	if (!kind) {
+// Has to be asked on the thread that runs the core.
+VkResult make_image(const Pictures &p_pictures, VkImageUsageFlags p_usage, Picture &r_picture) {
+	if (!libretro::borrow(p_pictures.size.width, p_pictures.size.height, r_picture.on_chip)) {
 		return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 	}
-	const VkMemoryAllocateInfo wanted = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, p_more, p_needed.size, *kind };
-	return VK(vkAllocateMemory)(p_device, &wanted, nullptr, r_memory);
-}
-
-// Gives the memory of the picture to OpenGL ES.
-VkResult share(const Pictures &p_pictures, VkDeviceSize p_bytes, Picture &r_picture) {
-	const VkMemoryGetFdInfoKHR asked = { VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR, nullptr, r_picture.image_memory, FILE_OF_MEMORY };
-	libretro::ChipMemory memory = { -1, p_bytes };
-	if (const VkResult error = vulkan.file_of_memory(p_pictures.device, &asked, &memory.file)) {
+	VkAndroidHardwareBufferPropertiesANDROID lent = { VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID };
+	if (const VkResult error = vulkan.about_memory(p_pictures.device, r_picture.on_chip.memory, &lent)) {
 		return error;
 	}
-	const bool is_taken = libretro::take_chip_memory(memory, p_pictures.size.width, p_pictures.size.height, r_picture.on_chip);
-	return is_taken ? VK_SUCCESS : VK_ERROR_INVALID_EXTERNAL_HANDLE;
-}
-
-VkResult make_image(const Pictures &p_pictures, VkImageUsageFlags p_usage, Picture &r_picture) {
-	const bool is_shared = p_pictures.way == Way::CANVAS;
-	const VkExternalMemoryImageCreateInfo for_others = { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr, FILE_OF_MEMORY };
+	const VkExternalMemoryImageCreateInfo of_others = { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr, MEMORY_OF_ANDROID };
 	VkImageCreateInfo wanted = {};
 	wanted.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-	wanted.pNext = is_shared ? &for_others : nullptr;
+	wanted.pNext = &of_others;
 	wanted.imageType = VK_IMAGE_TYPE_2D;
-	wanted.format = is_shared ? SHARED_FORMAT : READ_FORMAT;
+	wanted.format = FORMAT;
 	wanted.extent = { p_pictures.size.width, p_pictures.size.height, 1 };
 	wanted.mipLevels = 1;
 	wanted.arrayLayers = 1;
 	wanted.samples = VK_SAMPLE_COUNT_1_BIT;
 	wanted.tiling = VK_IMAGE_TILING_OPTIMAL;
-	wanted.usage = p_usage | (is_shared ? SHARED_USAGE : VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+	wanted.usage = p_usage | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	wanted.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	if (const VkResult error = VK(vkCreateImage)(p_pictures.device, &wanted, nullptr, &r_picture.image)) {
 		return error;
 	}
-	VkMemoryRequirements needed;
-	VK(vkGetImageMemoryRequirements)(p_pictures.device, r_picture.image, &needed);
+	uint32_t kind = 0;
+	while (kind < VK_MAX_MEMORY_TYPES && !(lent.memoryTypeBits >> kind & 1)) {
+		kind++;
+	}
+	if (kind == VK_MAX_MEMORY_TYPES) {
+		return VK_ERROR_INVALID_EXTERNAL_HANDLE;
+	}
 	const VkMemoryDedicatedAllocateInfo alone = { VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, nullptr, r_picture.image, VK_NULL_HANDLE };
-	const VkExportMemoryAllocateInfo given_away = { VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &alone, FILE_OF_MEMORY };
-	if (const VkResult error = allocate(p_pictures.device, needed, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, &r_picture.image_memory, is_shared ? &given_away : nullptr)) {
+	const VkImportAndroidHardwareBufferInfoANDROID taken = { VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, &alone, r_picture.on_chip.memory };
+	const VkMemoryAllocateInfo memory = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &taken, lent.allocationSize, kind };
+	if (const VkResult error = VK(vkAllocateMemory)(p_pictures.device, &memory, nullptr, &r_picture.image_memory)) {
 		return error;
 	}
-	if (const VkResult error = VK(vkBindImageMemory)(p_pictures.device, r_picture.image, r_picture.image_memory, 0)) {
-		return error;
-	}
-	return is_shared ? share(p_pictures, needed.size, r_picture) : VK_SUCCESS;
-}
-
-VkResult make_copy(const Pictures &p_pictures, Picture &r_picture) {
-	VkBufferCreateInfo wanted = {};
-	wanted.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	wanted.size = VkDeviceSize(p_pictures.size.width) * p_pictures.size.height * PIXEL_BYTES;
-	wanted.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	if (const VkResult error = VK(vkCreateBuffer)(p_pictures.device, &wanted, nullptr, &r_picture.copy)) {
-		return error;
-	}
-	VkMemoryRequirements needed;
-	VK(vkGetBufferMemoryRequirements)(p_pictures.device, r_picture.copy, &needed);
-	// Why cached: the processor reads all of it, which takes many times as long from memory that is not.
-	if (const VkResult error = allocate(p_pictures.device, needed, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT, &r_picture.copy_memory)) {
-		return error;
-	}
-	if (const VkResult error = VK(vkBindBufferMemory)(p_pictures.device, r_picture.copy, r_picture.copy_memory, 0)) {
-		return error;
-	}
-	void *rows = nullptr;
-	const VkResult error = VK(vkMapMemory)(p_pictures.device, r_picture.copy_memory, 0, VK_WHOLE_SIZE, 0, &rows);
-	r_picture.rows = rows;
-	return error;
+	return VK(vkBindImageMemory)(p_pictures.device, r_picture.image, r_picture.image_memory, 0);
 }
 
 // What hands the picture over to OpenGL ES, once Godot has drawn it.
@@ -214,38 +154,10 @@ VkResult record_handover(uint32_t p_family, const Picture &p_picture) {
 	away.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // As Godot leaves it for a window.
 	away.newLayout = VK_IMAGE_LAYOUT_GENERAL;
 	away.srcQueueFamilyIndex = p_family;
-	away.dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
+	away.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
 	away.image = p_picture.image;
 	away.subresourceRange = WHOLE;
 	VK(vkCmdPipelineBarrier)(p_picture.commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &away);
-	return VK(vkEndCommandBuffer)(p_picture.commands);
-}
-
-// What copies the picture, once Godot has drawn it.
-VkResult record_copy(const Pictures &p_pictures, const Picture &p_picture) {
-	const VkCommandBufferBeginInfo beginning = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-	if (const VkResult error = VK(vkBeginCommandBuffer)(p_picture.commands, &beginning)) {
-		return error;
-	}
-	VkImageMemoryBarrier drawn = {};
-	drawn.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-	drawn.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-	drawn.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // As Godot leaves it for a window.
-	drawn.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-	drawn.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	drawn.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	drawn.image = p_picture.image;
-	drawn.subresourceRange = WHOLE;
-	const PFN_vkCmdPipelineBarrier wait_for = VK(vkCmdPipelineBarrier);
-	wait_for(p_picture.commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &drawn);
-
-	VkBufferImageCopy all = {};
-	all.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-	all.imageExtent = { p_pictures.size.width, p_pictures.size.height, 1 };
-	VK(vkCmdCopyImageToBuffer)(p_picture.commands, p_picture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, p_picture.copy, 1, &all);
-
-	VkMemoryBarrier copied = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT };
-	wait_for(p_picture.commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &copied, 0, nullptr, 0, nullptr);
 	return VK(vkEndCommandBuffer)(p_picture.commands);
 }
 
@@ -256,14 +168,10 @@ void destroy(Pictures *p_pictures) {
 		vulkan.wait_for_device(device);
 	}
 	for (Picture &picture : p_pictures->all) {
-		if (picture.on_chip.memory) {
-			libretro::give_back(picture.on_chip);
-		}
 		VK(vkDestroyFence)(device, picture.done, nullptr);
-		VK(vkDestroyBuffer)(device, picture.copy, nullptr);
-		VK(vkFreeMemory)(device, picture.copy_memory, nullptr);
 		VK(vkDestroyImage)(device, picture.image, nullptr);
 		VK(vkFreeMemory)(device, picture.image_memory, nullptr);
+		libretro::give_back(picture.on_chip);
 	}
 	VK(vkDestroyCommandPool)(device, p_pictures->pool, nullptr);
 	if (shown == p_pictures) {
@@ -272,46 +180,17 @@ void destroy(Pictures *p_pictures) {
 	delete p_pictures;
 }
 
-VkResult fill(Pictures &r_pictures, uint32_t p_count, VkImageUsageFlags p_usage) {
-	r_pictures.all.resize(p_count);
+VkResult fill(Pictures &r_pictures, VkImageUsageFlags p_usage) {
+	r_pictures.all.resize(PICTURES);
 	for (Picture &picture : r_pictures.all) {
 		const VkFenceCreateInfo fence = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
 		VkResult error = make_image(r_pictures, p_usage, picture);
-		if (!error && r_pictures.way == Way::COPY) {
-			error = make_copy(r_pictures, picture);
-		}
 		error = error ? error : VK(vkCreateFence)(r_pictures.device, &fence, nullptr, &picture.done);
 		if (error) {
 			return error;
 		}
 	}
 	return VK_SUCCESS;
-}
-
-// Whether OpenGL ES takes a picture of Vulkan, which one small picture shows.
-// Why tried and not only asked for: there are drivers that name all of it and then refuse.
-Way find_way() {
-	if (!vulkan.file_of_memory || !libretro::can_take_chip_memory()) {
-		return Way::COPY;
-	}
-	Pictures *tried = new Pictures;
-	tried->device = vulkan.device;
-	tried->way = Way::CANVAS;
-	tried->size = { TRIED_SIDE, TRIED_SIDE };
-	const VkResult error = fill(*tried, 1, SHARED_USAGE);
-	destroy(tried);
-	return error ? Way::COPY : Way::CANVAS;
-}
-
-// Has to be asked on the thread that runs the core, after Godot has made its device.
-Way way() {
-	if (!vulkan.way) {
-		vulkan.way = find_way();
-		if (*vulkan.way == Way::COPY) {
-			std::fprintf(stderr, "the pictures of Vulkan go through the processor\n");
-		}
-	}
-	return *vulkan.way;
 }
 
 // Why not before the first picture is shown: only then it is known which queue Godot does that with.
@@ -328,7 +207,7 @@ VkResult record_ends(Pictures &r_pictures, VkQueue p_queue) {
 	for (Picture &picture : r_pictures.all) {
 		VkResult error = VK(vkAllocateCommandBuffers)(r_pictures.device, &one, &picture.commands);
 		if (!error) {
-			error = r_pictures.way == Way::CANVAS ? record_handover(used->family, picture) : record_copy(r_pictures, picture);
+			error = record_handover(used->family, picture);
 		}
 		if (error) {
 			return error;
@@ -347,6 +226,12 @@ VkResult wait_until_done(Pictures &r_pictures, uint32_t p_index) {
 
 // From here on what Godot finds under the names of Vulkan.
 
+VKAPI_ATTR void VKAPI_CALL destroy_instance(VkInstance p_instance, const VkAllocationCallbacks *p_memory) {
+	if (!vulkan.is_of_host) {
+		VK(vkDestroyInstance)(p_instance, p_memory);
+	}
+}
+
 VKAPI_ATTR void VKAPI_CALL destroy_surface(VkInstance, VkSurfaceKHR, const VkAllocationCallbacks *) {}
 
 VKAPI_ATTR VkResult VKAPI_CALL surface_support(VkPhysicalDevice, uint32_t, VkSurfaceKHR, VkBool32 *r_is_supported) {
@@ -356,8 +241,8 @@ VKAPI_ATTR VkResult VKAPI_CALL surface_support(VkPhysicalDevice, uint32_t, VkSur
 
 VKAPI_ATTR VkResult VKAPI_CALL surface_capabilities(VkPhysicalDevice, VkSurfaceKHR, VkSurfaceCapabilitiesKHR *r_given) {
 	*r_given = {};
-	r_given->minImageCount = FEWEST_PICTURES;
-	r_given->maxImageCount = MOST_PICTURES;
+	r_given->minImageCount = PICTURES;
+	r_given->maxImageCount = PICTURES;
 	r_given->currentExtent = { UINT32_MAX, UINT32_MAX }; // As large as Godot wants it.
 	r_given->minImageExtent = { 1, 1 };
 	r_given->maxImageExtent = { LONGEST_SIDE, LONGEST_SIDE };
@@ -370,7 +255,7 @@ VKAPI_ATTR VkResult VKAPI_CALL surface_capabilities(VkPhysicalDevice, VkSurfaceK
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL surface_formats(VkPhysicalDevice, VkSurfaceKHR, uint32_t *r_count, VkSurfaceFormatKHR *r_formats) {
-	const VkSurfaceFormatKHR KNOWN[] = { { way() == Way::CANVAS ? SHARED_FORMAT : READ_FORMAT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR } };
+	static constexpr VkSurfaceFormatKHR KNOWN[] = { { FORMAT, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR } };
 	return offer(KNOWN, r_count, r_formats);
 }
 
@@ -392,24 +277,19 @@ bool has_extension(VkPhysicalDevice p_chip, const char *p_name) {
 VKAPI_ATTR VkResult VKAPI_CALL create_device(VkPhysicalDevice p_chip, const VkDeviceCreateInfo *p_info, const VkAllocationCallbacks *p_memory, VkDevice *r_device) {
 	vulkan.chip = p_chip;
 	queues.clear();
-	vulkan.way.reset();
-	vulkan.file_of_memory = nullptr;
 	VkDeviceCreateInfo wanted = *p_info;
 	std::vector<const char *> extensions(wanted.ppEnabledExtensionNames, wanted.ppEnabledExtensionNames + wanted.enabledExtensionCount);
-	const bool gives_memory = has_extension(p_chip, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
-	const auto is_it = [](const char *p_name) { return std::strcmp(p_name, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME) == 0; };
-	if (gives_memory && std::none_of(extensions.begin(), extensions.end(), is_it)) {
-		extensions.push_back(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
-		wanted.enabledExtensionCount = uint32_t(extensions.size());
-		wanted.ppEnabledExtensionNames = extensions.data();
+	for (const char *name : NEEDED_EXTENSIONS) {
+		if (std::none_of(extensions.begin(), extensions.end(), [name](const char *p_one) { return std::strcmp(p_one, name) == 0; })) {
+			extensions.push_back(name);
+		}
 	}
+	wanted.enabledExtensionCount = uint32_t(extensions.size());
+	wanted.ppEnabledExtensionNames = extensions.data();
 	if (const VkResult error = vulkan.create_device(p_chip, &wanted, p_memory, r_device)) {
 		return error;
 	}
-	vulkan.device = *r_device;
-	if (gives_memory) {
-		vulkan.file_of_memory = reinterpret_cast<PFN_vkGetMemoryFdKHR>(vulkan.of_device(*r_device, "vkGetMemoryFdKHR"));
-	}
+	vulkan.about_memory = reinterpret_cast<PFN_vkGetAndroidHardwareBufferPropertiesANDROID>(vulkan.of_device(*r_device, "vkGetAndroidHardwareBufferPropertiesANDROID"));
 	return VK_SUCCESS;
 }
 
@@ -451,9 +331,9 @@ VKAPI_ATTR VkResult VKAPI_CALL create_swapchain(VkDevice p_device, const VkSwapc
 	}
 	Pictures *made = new Pictures;
 	made->device = p_device;
-	made->way = way();
 	made->size = p_info->imageExtent;
-	if (const VkResult error = fill(*made, CLAMP(p_info->minImageCount, FEWEST_PICTURES, MOST_PICTURES), p_info->imageUsage)) {
+	if (const VkResult error = fill(*made, p_info->imageUsage)) {
+		std::fprintf(stderr, "Vulkan has no pictures of %u x %u to draw into (%d)\n", made->size.width, made->size.height, int(error));
 		destroy(made);
 		return error;
 	}
@@ -545,6 +425,7 @@ PFN_vkVoidFunction own(const char *p_name) {
 	static const std::map<std::string, PFN_vkVoidFunction> &functions = *new std::map<std::string, PFN_vkVoidFunction>{
 		OWN(GetInstanceProcAddr, of_instance),
 		OWN(GetDeviceProcAddr, of_device),
+		OWN(DestroyInstance, destroy_instance),
 		OWN(DestroySurfaceKHR, destroy_surface),
 		OWN(GetPhysicalDeviceSurfaceSupportKHR, surface_support),
 		OWN(GetPhysicalDeviceSurfaceCapabilitiesKHR, surface_capabilities),
@@ -589,45 +470,88 @@ void answer_for_window(VkInstance p_instance) {
 	vkGetInstanceProcAddr = of_instance;
 }
 
-#if GODOT_VERSION_MINOR < 3
 PFN_vkCreateInstance create_real_instance = nullptr;
 
 VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo *p_info, const VkAllocationCallbacks *p_memory, VkInstance *r_instance) {
-	const VkResult error = create_real_instance(p_info, p_memory, r_instance);
-	if (!error) {
-		answer_for_window(*r_instance);
+	VkInstance given = VK_NULL_HANDLE;
+	vulkan.is_of_host = libretro::host.environment(libretro::GET_VULKAN, &given) && given;
+	if (vulkan.is_of_host) {
+		*r_instance = given;
+	} else if (const VkResult error = create_real_instance(p_info, p_memory, r_instance)) {
+		return error;
 	}
-	return error;
+	answer_for_window(*r_instance);
+	return VK_SUCCESS;
 }
-#endif
+
+// Why not asked of the driver: that may need rights which the front end has given up. Every device has these.
+VKAPI_ATTR VkResult VKAPI_CALL instance_extensions(const char *, uint32_t *r_count, VkExtensionProperties *r_extensions) {
+	static constexpr VkExtensionProperties KNOWN[] = {
+		{ VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_SURFACE_SPEC_VERSION },
+		{ VK_KHR_ANDROID_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_SPEC_VERSION },
+		{ VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_SPEC_VERSION },
+	};
+	return offer(KNOWN, r_count, r_extensions);
+}
+
+bool can_draw_for_others(VkPhysicalDevice p_chip) {
+	VkPhysicalDeviceProperties about;
+	VK(vkGetPhysicalDeviceProperties)(p_chip, &about);
+	if (about.apiVersion < VK_API_VERSION_1_1) {
+		std::fprintf(stderr, "%s has only Vulkan 1.0\n", about.deviceName);
+		return false;
+	}
+	for (const char *name : NEEDED_EXTENSIONS) {
+		if (!has_extension(p_chip, name)) {
+			std::fprintf(stderr, "%s has no %s\n", about.deviceName, name);
+			return false;
+		}
+	}
+	return true;
+}
+
+// Whether what Godot draws can reach the front end. Without that the game is drawn with OpenGL ES.
+// Why asked so early: Godot does not survive that its device is refused, and makes its pictures only when it draws.
+bool can_show_pictures() {
+	uint32_t count = 0;
+	VK(vkEnumeratePhysicalDevices)(vulkan.instance, &count, nullptr);
+	std::vector<VkPhysicalDevice> chips(count);
+	VK(vkEnumeratePhysicalDevices)(vulkan.instance, &count, chips.data());
+	if (!std::all_of(chips.begin(), chips.end(), can_draw_for_others)) {
+		return false;
+	}
+	libretro::ChipPicture tried;
+	const bool is_lent = libretro::borrow(TRIED_SIDE, TRIED_SIDE, tried);
+	libretro::give_back(tried);
+	return is_lent;
+}
 
 } // namespace
 
-#if GODOT_VERSION_MINOR < 3
 // Why here: it is the only question that Godot asks a platform between loading Vulkan and starting it.
 const char *VulkanWindowLibretro::_get_platform_surface_extension() const {
 	if (vkCreateInstance != create_instance) {
 		create_real_instance = vkCreateInstance;
 		vkCreateInstance = create_instance;
+		vkEnumerateInstanceExtensionProperties = instance_extensions;
 	}
-	return "VK_KHR_android_surface"; // It has to name one, and each device has this.
+	return VK_KHR_ANDROID_SURFACE_EXTENSION_NAME; // It has to name one, and each device has this.
 }
 
+#if GODOT_VERSION_MINOR < 3
 Error VulkanWindowLibretro::open(const Size2i &p_size) {
+	if (!can_show_pictures()) {
+		return ERR_CANT_CREATE;
+	}
 	// Nothing looks into it; it only has to be something.
 	const VkSurfaceKHR surface = reinterpret_cast<VkSurfaceKHR>(this);
 	return _window_create(DisplayServerEnums::MAIN_WINDOW_ID, DisplayServerEnums::VSYNC_DISABLED, surface, p_size.x, p_size.y);
 }
 #else
-Error VulkanWindowLibretro::_create_vulkan_instance(const VkInstanceCreateInfo *p_create_info, VkInstance *r_instance) {
-	const Error error = RenderingContextDriverVulkan::_create_vulkan_instance(p_create_info, r_instance);
-	if (error == OK) {
-		answer_for_window(*r_instance);
-	}
-	return error;
-}
-
 Error VulkanWindowLibretro::open(const Size2i &p_size) {
+	if (!can_show_pictures()) {
+		return ERR_CANT_CREATE;
+	}
 	const Error error = window_create(DisplayServerEnums::MAIN_WINDOW_ID, nullptr);
 	if (error == OK) {
 		resize(p_size);
@@ -643,9 +567,9 @@ RenderingContextDriver::SurfaceID VulkanWindowLibretro::surface_create(const voi
 }
 #endif
 
-Finished libretro::take_finished() {
+std::optional<Size2i> libretro::draw_finished() {
 	if (!shown) {
-		return {};
+		return std::nullopt;
 	}
 	Pictures &pictures = *shown;
 	if (pictures.being_read) {
@@ -655,31 +579,23 @@ Finished libretro::take_finished() {
 		pictures.being_read.reset();
 	}
 	if (pictures.finished.empty()) {
-		return {};
+		return std::nullopt;
 	}
 	const uint32_t oldest = pictures.finished.front();
 	const bool is_only_one = pictures.finished.size() == 1;
 	if (is_only_one && !pictures.is_waited_for && VK(vkGetFenceStatus)(pictures.device, pictures.all[oldest].done) == VK_NOT_READY) {
 		pictures.is_waited_for = true;
-		return {};
+		return std::nullopt;
 	}
 	pictures.is_waited_for = false;
 	pictures.finished.pop_front();
 	if (wait_until_done(pictures, oldest) != VK_SUCCESS) {
-		return {};
+		return std::nullopt;
 	}
 	Picture &picture = pictures.all[oldest];
-	if (pictures.way == Way::CANVAS) {
-		libretro::draw_into_canvas(picture.on_chip, pictures.size.width, pictures.size.height);
-		pictures.being_read = oldest;
-		return { libretro::DRAWN_BY_CHIP, pictures.size.width, pictures.size.height, 0 };
-	}
-	const VkMappedMemoryRange all = { VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, picture.copy_memory, 0, VK_WHOLE_SIZE };
-	if (VK(vkInvalidateMappedMemoryRanges)(pictures.device, 1, &all) != VK_SUCCESS) {
-		return {};
-	}
+	libretro::draw_into_canvas(picture.on_chip, pictures.size.width, pictures.size.height);
 	pictures.being_read = oldest;
-	return { picture.rows, pictures.size.width, pictures.size.height, pictures.size.width * PIXEL_BYTES };
+	return Size2i(pictures.size.width, pictures.size.height);
 }
 
 #endif // VULKAN_ENABLED

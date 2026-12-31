@@ -4,6 +4,8 @@
 
 #ifdef VULKAN_ENABLED
 
+#include <optional>
+
 #if GODOT_VERSION_MINOR < 3
 #include "drivers/vulkan/vulkan_context.h"
 #else
@@ -11,8 +13,7 @@
 #endif
 
 // Godot draws with Vulkan as for a window, and this answers in place of the window: its pictures lie in memory of the
-// graphics chip. Each finished one is drawn into the canvas of the front end, or copied to where the front end can read
-// it when the driver shares no memory between Vulkan and OpenGL ES.
+// graphics chip that the front end lends, and each finished one is drawn into the canvas of the front end.
 // Why at the functions of Vulkan: Godot looks up those of a window by name, in one place, so nothing of it is changed.
 #if GODOT_VERSION_MINOR < 3
 class VulkanWindowLibretro : public VulkanContext {
@@ -26,7 +27,7 @@ public:
 #else
 class VulkanWindowLibretro : public RenderingContextDriverVulkan {
 protected:
-	Error _create_vulkan_instance(const VkInstanceCreateInfo *p_create_info, VkInstance *r_instance) override;
+	const char *_get_platform_surface_extension() const override;
 
 public:
 	SurfaceID surface_create(const void *p_platform_data) override;
@@ -37,17 +38,10 @@ public:
 
 namespace libretro {
 
-// A picture that Godot has finished, with rows from the top.
-struct Finished {
-	const void *rows = nullptr; // Nothing, when there is none. `DRAWN_BY_CHIP` when it is in the canvas.
-	uint32_t width = 0;
-	uint32_t height = 0;
-	uint32_t pitch = 0;
-};
-
-// The rows can be read until the next call.
+// Draws the oldest picture that Godot has finished into the canvas of the front end, and tells its size. Nothing, when
+// there is none.
 // Why it can be the picture before: the graphics chip then works on the newest one while the game goes on.
-Finished take_finished();
+std::optional<Size2i> draw_finished();
 
 } // namespace libretro
 

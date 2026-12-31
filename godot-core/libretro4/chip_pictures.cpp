@@ -5,16 +5,13 @@
 #include "libretro_host.h"
 
 #include <cstdio>
-#include <cstring>
+#include <string>
 
 namespace {
 
-// What this file uses of OpenGL ES 3, of `GL_EXT_memory_object` and of `GL_EXT_memory_object_fd`.
+// What this file uses of OpenGL ES 3, of `GL_OES_EGL_image`, and of EGL.
 // Why not the headers of Godot: their functions are only there when Godot itself draws with OpenGL ES.
-constexpr unsigned EXTENSIONS = 0x1F03;
-constexpr unsigned EXTENSION_COUNT = 0x821D;
 constexpr unsigned TEXTURE_2D = 0x0DE1;
-constexpr unsigned RGBA8 = 0x8058;
 constexpr unsigned READ_FRAMEBUFFER = 0x8CA8;
 constexpr unsigned DRAW_FRAMEBUFFER = 0x8CA9;
 constexpr unsigned COLOR_ATTACHMENT = 0x8CE0;
@@ -24,14 +21,15 @@ constexpr unsigned NEAREST = 0x2600;
 constexpr unsigned SCISSOR_TEST = 0x0C11;
 constexpr unsigned COMMANDS_COMPLETE = 0x9117;
 constexpr unsigned FLUSH_COMMANDS = 1;
-constexpr unsigned DEDICATED_MEMORY = 0x9581;
-constexpr unsigned OPAQUE_FILE = 0x9586;
-constexpr const char *MEMORY_OF_OTHERS = "GL_EXT_memory_object_fd";
+
+constexpr int EGL_EXTENSION_NAMES = 0x3055;
+constexpr unsigned NATIVE_BUFFER = 0x3140;
+constexpr int IMAGE_PRESERVED = 0x30D2;
+constexpr int END_OF_LIST = 0x3038;
+constexpr const char *MEMORY_OF_ANDROID = "EGL_ANDROID_image_native_buffer";
 
 struct OpenGl {
 	unsigned (*get_error)();
-	void (*get_integer)(unsigned, int *);
-	const unsigned char *(*get_string)(unsigned, unsigned);
 	void (*make_textures)(int, unsigned *);
 	void (*delete_textures)(int, const unsigned *);
 	void (*bind_texture)(unsigned, unsigned);
@@ -46,11 +44,12 @@ struct OpenGl {
 	void *(*fence)(unsigned, unsigned);
 	unsigned (*wait_for_fence)(void *, unsigned, uint64_t);
 	void (*delete_fence)(void *);
-	void (*make_memories)(int, unsigned *);
-	void (*delete_memories)(int, const unsigned *);
-	void (*set_memory)(unsigned, unsigned, const int *);
-	void (*import_file)(unsigned, uint64_t, unsigned, int);
-	void (*store_in_memory)(unsigned, int, unsigned, int, int, unsigned, uint64_t);
+	void (*image_as_texture)(unsigned, void *);
+	void *(*current_display)();
+	const char *(*about_display)(void *, int);
+	void *(*client_buffer)(const AHardwareBuffer *);
+	void *(*make_image)(void *, void *, unsigned, void *, const int *);
+	unsigned (*destroy_image)(void *, void *);
 	bool is_complete = true;
 
 	template <typename F>
@@ -61,8 +60,6 @@ struct OpenGl {
 
 	OpenGl() {
 		look_up(get_error, "glGetError");
-		look_up(get_integer, "glGetIntegerv");
-		look_up(get_string, "glGetStringi");
 		look_up(make_textures, "glGenTextures");
 		look_up(delete_textures, "glDeleteTextures");
 		look_up(bind_texture, "glBindTexture");
@@ -77,24 +74,21 @@ struct OpenGl {
 		look_up(fence, "glFenceSync");
 		look_up(wait_for_fence, "glClientWaitSync");
 		look_up(delete_fence, "glDeleteSync");
-		look_up(make_memories, "glCreateMemoryObjectsEXT");
-		look_up(delete_memories, "glDeleteMemoryObjectsEXT");
-		look_up(set_memory, "glMemoryObjectParameterivEXT");
-		look_up(import_file, "glImportMemoryFdEXT");
-		look_up(store_in_memory, "glTexStorageMem2DEXT");
+		look_up(image_as_texture, "glEGLImageTargetTexture2DOES");
+		look_up(current_display, "eglGetCurrentDisplay");
+		look_up(about_display, "eglQueryString");
+		look_up(client_buffer, "eglGetNativeClientBufferANDROID");
+		look_up(make_image, "eglCreateImageKHR");
+		look_up(destroy_image, "eglDestroyImageKHR");
 	}
 
-	// Why asked beside the functions: some systems find a function for every name.
-	bool has(const char *p_extension) const {
-		int count = 0;
-		get_integer(EXTENSION_COUNT, &count);
-		for (int i = 0; i < count; i++) {
-			const unsigned char *name = get_string(EXTENSIONS, unsigned(i));
-			if (name && std::strcmp(reinterpret_cast<const char *>(name), p_extension) == 0) {
-				return true;
-			}
+	// Why the name is asked for beside the functions: some systems find a function for every name.
+	bool takes_memory_of_android() const {
+		if (!is_complete) {
+			return false;
 		}
-		return false;
+		const char *names = about_display(current_display(), EGL_EXTENSION_NAMES);
+		return names && (" " + std::string(names) + " ").find(" " + std::string(MEMORY_OF_ANDROID) + " ") != std::string::npos;
 	}
 };
 
@@ -105,22 +99,31 @@ const OpenGl &gl() {
 
 } // namespace
 
-bool libretro::can_take_chip_memory() {
-	static const bool can = host.graphics.get_proc_address && gl().is_complete && gl().has(MEMORY_OF_OTHERS);
-	return can;
-}
-
-bool libretro::take_chip_memory(const ChipMemory &p_memory, uint32_t p_width, uint32_t p_height, ChipPicture &r_picture) {
+bool libretro::borrow(uint32_t p_width, uint32_t p_height, ChipPicture &r_picture) {
+	static const bool can_take = host.graphics.get_proc_address && gl().takes_memory_of_android();
+	if (!can_take) {
+		std::fprintf(stderr, "OpenGL ES takes no memory of Android here\n");
+		return false;
+	}
+	WantedPicture wanted = { p_width, p_height, nullptr };
+	if (!host.environment(LEND_PICTURE, &wanted) || !wanted.buffer) {
+		std::fprintf(stderr, "the front end lends no picture of %u x %u\n", p_width, p_height);
+		return false;
+	}
+	r_picture.memory = static_cast<AHardwareBuffer *>(wanted.buffer);
 	// What others have left there says nothing of this.
 	while (gl().get_error()) {
 	}
-	const int yes = 1;
-	gl().make_memories(1, &r_picture.memory);
-	gl().set_memory(r_picture.memory, DEDICATED_MEMORY, &yes);
-	gl().import_file(r_picture.memory, p_memory.bytes, OPAQUE_FILE, p_memory.file);
+	const int kept[] = { IMAGE_PRESERVED, 1, END_OF_LIST };
+	r_picture.image = gl().make_image(gl().current_display(), nullptr, NATIVE_BUFFER, gl().client_buffer(r_picture.memory), kept);
+	if (!r_picture.image) {
+		std::fprintf(stderr, "OpenGL ES does not take the picture that the front end lends\n");
+		give_back(r_picture);
+		return false;
+	}
 	gl().make_textures(1, &r_picture.texture);
 	gl().bind_texture(TEXTURE_2D, r_picture.texture);
-	gl().store_in_memory(TEXTURE_2D, 1, RGBA8, int(p_width), int(p_height), r_picture.memory, 0);
+	gl().image_as_texture(TEXTURE_2D, r_picture.image);
 	gl().bind_texture(TEXTURE_2D, 0);
 	gl().make_frames(1, &r_picture.frame);
 	gl().bind_frame(READ_FRAMEBUFFER, r_picture.frame);
@@ -129,7 +132,7 @@ bool libretro::take_chip_memory(const ChipMemory &p_memory, uint32_t p_width, ui
 	gl().bind_frame(READ_FRAMEBUFFER, 0);
 	const unsigned error = gl().get_error();
 	if (error || state != FRAMEBUFFER_COMPLETE) {
-		std::fprintf(stderr, "OpenGL ES does not take the pictures of Vulkan (%#x, %#x)\n", error, state);
+		std::fprintf(stderr, "OpenGL ES cannot read the picture that the front end lends (%#x, %#x)\n", error, state);
 		give_back(r_picture);
 		return false;
 	}
@@ -157,10 +160,18 @@ void libretro::wait_until_read(ChipPicture &r_picture) {
 }
 
 void libretro::give_back(ChipPicture &r_picture) {
+	if (!r_picture.memory) {
+		return;
+	}
 	wait_until_read(r_picture);
 	gl().delete_frames(1, &r_picture.frame);
 	gl().delete_textures(1, &r_picture.texture);
-	gl().delete_memories(1, &r_picture.memory);
+	if (r_picture.image) {
+		gl().destroy_image(gl().current_display(), r_picture.image);
+	}
+	if (!host.environment(TAKE_PICTURE_BACK, r_picture.memory)) {
+		std::fprintf(stderr, "the front end does not know the picture that it has lent\n");
+	}
 	r_picture = {};
 }
 
