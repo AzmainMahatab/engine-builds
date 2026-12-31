@@ -5,22 +5,15 @@
 #include <algorithm>
 #include <cstring>
 
-namespace {
-
-// Why this much: many pictures of small shapes fit, so a new one is rarely needed. Its size matters little otherwise.
-constexpr std::uint32_t USUAL_SIZE = 1024 * 1024;
-
-} // namespace
-
-ShapeStore::ShapeStore(unsigned p_target) :
-		target(p_target) {}
+ShapeStore::ShapeStore(unsigned p_target, std::uint32_t p_usual_size) :
+		target(p_target), usual_size(p_usual_size) {}
 
 void ShapeStore::open(std::uint32_t p_bytes, std::uint32_t p_step, std::uint32_t p_end) {
 	close();
 	used = (used + p_step - 1) / p_step * p_step;
 	if (used + p_bytes > std::min(size, p_end)) {
 		// The chip can still read the old one, which the driver keeps until then.
-		size = std::max(size, std::max(USUAL_SIZE, p_bytes));
+		size = std::max(size, std::max(usual_size, p_bytes));
 		glBufferData(target, size, nullptr, GL_STREAM_DRAW);
 		used = 0;
 	}

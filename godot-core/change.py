@@ -202,7 +202,8 @@ def share_batches(godot: Path) -> None:
         replace_once(
             header,
             "\t// low level batch funcs\n",
-            "\tShapeStore batches{ GL_ARRAY_BUFFER };\n"
+            # Why this much: as many of the smallest corners as those numbers reach. What lies behind them is never used.
+            "\tShapeStore batches{ GL_ARRAY_BUFFER, 256 * 1024 };\n"
             "\t// Where in that buffer the current batches begin, in corners.\n"
             "\tuint32_t batches_first = 0;\n"
             "\tvoid _put_batches(const void *p_corners, uint32_t p_corner_size, uint32_t p_count);\n\n"

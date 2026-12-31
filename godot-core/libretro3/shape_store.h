@@ -8,13 +8,15 @@
 // Between `open` and `close` it is the bound buffer of its kind.
 class ShapeStore {
 	unsigned target;
+	std::uint32_t usual_size;
 	std::uint32_t size = 0;
 	std::uint32_t used = 0;
 	std::uint32_t opened = 0;
 	std::uint8_t *mapped = nullptr;
 
 public:
-	explicit ShapeStore(unsigned p_target);
+	// Why 1 MiB: many pictures of small shapes fit, so a new one is rarely needed.
+	explicit ShapeStore(unsigned p_target, std::uint32_t p_usual_size = 1024 * 1024);
 
 	static constexpr std::uint32_t ANYWHERE = std::numeric_limits<std::uint32_t>::max();
 
