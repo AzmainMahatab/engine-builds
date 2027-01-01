@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -177,11 +178,21 @@ bool folder_from_host(unsigned p_question, std::string &r_folder) {
 	return true;
 }
 
+constexpr const char *SYSTEM = "godot_system";
 #ifdef VULKAN_ENABLED
 constexpr const char *RENDERER = "godot_renderer";
+#endif
 
-void offer_renderers() {
+void offer_options() {
 	static CoreOption options[] = {
+		{ SYSTEM, "Play as on",
+				"On a phone, many games show their controls for touch, and Godot draws light and shadow in a simpler and faster way. It counts from the next start of the game.",
+				{
+						{ "phone", "A phone" },
+						{ "computer", "A computer" },
+				},
+				"phone" },
+#ifdef VULKAN_ENABLED
 		{ RENDERER, "Renderer",
 				"What the game is drawn with. Automatic takes what Godot takes for this game on a phone. It counts from the next start of the game.",
 				{
@@ -191,18 +202,22 @@ void offer_renderers() {
 						{ "gl_compatibility", "Compatibility (fewest effects, fastest)" },
 				},
 				"automatic" },
+#endif
 		{},
 	};
 	host.environment(SET_CORE_OPTIONS, options);
 }
-#endif
+
+const char *chosen(const char *p_option, const char *p_usual) {
+	Variable asked = { p_option, nullptr };
+	return host.environment(GET_VARIABLE, &asked) && asked.value ? asked.value : p_usual;
+}
 
 } // namespace
 
 #ifdef VULKAN_ENABLED
 const char *libretro::chosen_renderer() {
-	Variable asked = { RENDERER, nullptr };
-	return host.environment(GET_VARIABLE, &asked) && asked.value ? asked.value : "automatic";
+	return chosen(RENDERER, "automatic");
 }
 #endif
 
@@ -225,9 +240,7 @@ CORE unsigned retro_api_version() {
 }
 CORE void retro_set_environment(Environment p_given) {
 	host.environment = p_given;
-#ifdef VULKAN_ENABLED
-	offer_renderers();
-#endif
+	offer_options();
 }
 CORE void retro_set_video_refresh(Video p_given) {
 	host.video = p_given;
@@ -284,6 +297,7 @@ CORE bool retro_load_game(const retro_game_info *p_game) {
 	host.environment(KEEP_KEYS_APART, nullptr);
 	bool has_touch_screen = false;
 	host.has_touch_screen = host.environment(HAS_TOUCH_SCREEN, &has_touch_screen) && has_touch_screen;
+	host.is_phone = std::string_view(chosen(SYSTEM, "phone")) != "computer";
 	std::error_code error;
 	game = std::filesystem::absolute(p_game->path, error).string();
 	if (error) {

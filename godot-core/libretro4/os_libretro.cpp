@@ -59,7 +59,13 @@ bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
 		// opens them only where they are supported, and unpacks them itself for a chip that does not know them.
 		return p_feature == "s3tc" || UNPACKS_BPTC;
 	}
-	return p_feature == "system_fonts" || p_feature == "pc" || p_feature == "linux" || p_feature == "linuxbsd";
+	if (p_feature == "mobile") {
+		return libretro::host.is_phone;
+	}
+	if (p_feature == "pc" || p_feature == "linuxbsd") {
+		return !libretro::host.is_phone;
+	}
+	return p_feature == "system_fonts";
 }
 
 void OS_Libretro::set_renderer(const String &p_method, const String &p_driver) {

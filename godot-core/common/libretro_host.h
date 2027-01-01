@@ -149,6 +149,8 @@ struct Host {
 	float frames_per_second = USUAL_FRAMES_PER_SECOND;
 	// Then it tells each finger too.
 	bool has_touch_screen = false;
+	// What the game is told that it runs on. The engine is the one for Android either way.
+	bool is_phone = true;
 
 	std::int16_t input(unsigned p_device, unsigned p_index, unsigned p_id) const {
 		return input_state(0, p_device, p_index, p_id);

@@ -154,8 +154,10 @@ String wanted_method() {
 	if (chosen != "automatic") {
 		return chosen;
 	}
-	const String made_for = GLOBAL_GET("rendering/renderer/rendering_method");
-	return made_for == COMPATIBILITY ? made_for : String(GLOBAL_GET("rendering/renderer/rendering_method.mobile"));
+	// Why as it is written down: a phone would get the one of phones for both.
+	const ProjectSettings *project = ProjectSettings::get_singleton();
+	const String made_for = project->get_setting("rendering/renderer/rendering_method");
+	return made_for == COMPATIBILITY ? made_for : String(project->get_setting("rendering/renderer/rendering_method.mobile"));
 }
 #endif
 

@@ -28,7 +28,7 @@ protected:
 	bool _check_internal_feature_support(const String &p_feature) override;
 
 public:
-	String get_name() const override { return "Linux"; }
+	String get_name() const override { return libretro::host.is_phone ? "Android" : "Linux"; }
 	MainLoop *get_main_loop() const override { return main_loop; }
 
 	// The same places as on a computer with Windows, so a game finds the saves from there.

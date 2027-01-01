@@ -14,7 +14,7 @@
 #include <vector>
 
 // The system, and its one window: what is drawn goes to the front end, and input comes from there.
-// To a game it is Linux: that is what the games it plays were made for, next to Windows.
+// To a game it is Android, or Linux if the player wants that: many games have a way to be played on each.
 class OS_Libretro : public OS_Unix {
 	MainLoop *main_loop = nullptr;
 	VisualServer *visual_server = nullptr;
@@ -62,7 +62,7 @@ protected:
 	bool _check_internal_feature_support(const String &p_feature) override;
 
 public:
-	String get_name() const override { return "X11"; }
+	String get_name() const override { return libretro::host.is_phone ? "Android" : "X11"; }
 	MainLoop *get_main_loop() const override { return main_loop; }
 
 	// The same places as on a computer with Windows, so a game finds the saves from there.

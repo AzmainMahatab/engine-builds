@@ -213,7 +213,7 @@ void OS_Libretro::delete_main_loop() {
 bool OS_Libretro::_check_internal_feature_support(const String &p_feature) {
 	// Why S3TC whatever the graphics chip has: many pictures of a game for a computer are in this format alone. Godot
 	// opens them only where it is supported, and unpacks them itself for a chip that does not know it.
-	return p_feature == "pc" || p_feature == "s3tc";
+	return p_feature == "s3tc" || p_feature == (libretro::host.is_phone ? "mobile" : "pc");
 }
 
 #if VERSION_MINOR >= 6
