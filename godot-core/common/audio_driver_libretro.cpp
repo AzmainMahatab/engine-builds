@@ -4,7 +4,8 @@
 
 namespace {
 constexpr int CHANNELS = 2;
-constexpr int FRAMES = libretro::SAMPLE_RATE / libretro::FRAMES_PER_SECOND;
+// A sixtieth of a second, however many pictures the game makes.
+constexpr int FRAMES = libretro::SAMPLE_RATE / 60;
 
 // Why with a lock of its own: Godot makes and ends its driver on another thread than the one that asks.
 std::mutex asking;
@@ -59,7 +60,11 @@ void AudioDriverLibretro::finish() {
 }
 
 void AudioDriverLibretro::give_with_picture() {
-	if (is_active && !may_ask) {
+	if (!is_active || may_ask) {
+		return;
+	}
+	owed += libretro::SAMPLE_RATE / libretro::host.frames_per_second;
+	for (; owed >= FRAMES; owed -= FRAMES) {
 		give();
 	}
 }

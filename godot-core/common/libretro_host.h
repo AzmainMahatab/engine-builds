@@ -43,6 +43,8 @@ constexpr unsigned GET_VARIABLE = 15;
 constexpr unsigned GET_SAVE_DIRECTORY = 31;
 constexpr unsigned SET_AUDIO_CALLBACK = 22;
 constexpr unsigned SET_SYSTEM_AV_INFO = 32;
+// How many pictures a second the screen shows, as a `float`.
+constexpr unsigned GET_TARGET_REFRESH_RATE = 50 | 0x10000;
 constexpr unsigned SET_CORE_OPTIONS = 53;
 
 // Not of libretro, but of the front end that this core is made for. Others answer that they do not know them.
@@ -131,6 +133,9 @@ struct Timing {
 	double sample_rate;
 };
 
+// Until the front end says how many the screen shows, and for one that never does.
+constexpr float USUAL_FRAMES_PER_SECOND = 60;
+
 // The front end that has loaded this core.
 struct Host {
 	Environment environment = nullptr;
@@ -139,6 +144,9 @@ struct Host {
 	InputPoll input_poll = nullptr;
 	InputState input_state = nullptr;
 	Graphics graphics = {};
+	// How many pictures a second the screen shows, and how many of them the game makes.
+	float refresh_rate = USUAL_FRAMES_PER_SECOND;
+	float frames_per_second = USUAL_FRAMES_PER_SECOND;
 	// Then it tells each finger too.
 	bool has_touch_screen = false;
 
@@ -198,7 +206,6 @@ struct Host {
 	}
 };
 
-constexpr unsigned FRAMES_PER_SECOND = 60;
 constexpr unsigned SAMPLE_RATE = 48000;
 
 // As long as on a computer.

@@ -13,6 +13,8 @@ class AudioDriverLibretro : public AudioDriver {
 	std::vector<int32_t> mixed;
 	std::vector<int16_t> samples;
 	bool is_active = false;
+	// How much sound the last pictures lasted that was not mixed yet.
+	float owed = 0;
 
 public:
 	const char *get_name() const override { return "Libretro"; }
@@ -29,7 +31,8 @@ public:
 	// Offers the front end to ask. Before the game is loaded.
 	static void offer();
 
-	// Mixes the sound of one picture and gives it to the front end.
+	// Mixes a piece of sound and gives it to the front end.
 	void give();
+	// As much as the picture lasts, unless the front end asks by itself.
 	void give_with_picture();
 };

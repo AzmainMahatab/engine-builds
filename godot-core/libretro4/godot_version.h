@@ -2,6 +2,7 @@
 
 // What had another name or place in older versions of Godot 4, by the names of today.
 
+#include "core/config/engine.h"
 #include "core/version.h"
 
 #ifndef GODOT_VERSION_MINOR // Before 4.5.
@@ -41,3 +42,8 @@ using DisplayServerEnums = DisplayServer;
 #else
 #define LIBRETRO_WINDOW_OF_NOBODY DisplayServerEnums::Context, int64_t,
 #endif
+
+// That the game sets itself, or 0.
+inline int most_frames_per_second() {
+	return Engine::get_singleton()->get_max_fps();
+}

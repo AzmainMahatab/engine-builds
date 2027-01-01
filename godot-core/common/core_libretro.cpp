@@ -47,7 +47,7 @@ retro_system_av_info about(const Size &p_size) {
 	return {
 		{ p_size.width, p_size.height, MAX(p_size.width, room.width), MAX(p_size.height, room.height),
 				float(p_size.width) / float(p_size.height) },
-		{ double(FRAMES_PER_SECOND), double(SAMPLE_RATE) },
+		{ double(host.frames_per_second), double(SAMPLE_RATE) },
 	};
 }
 
@@ -122,6 +122,23 @@ void start_godot() {
 		return;
 	}
 	state = State::PLAYING;
+}
+
+// As many pictures as the screen shows, or as the game allows itself, which Godot would wait for by itself.
+void follow_screen() {
+	float refresh_rate = 0;
+	const bool is_known = host.environment(GET_TARGET_REFRESH_RATE, &refresh_rate) && refresh_rate >= 1;
+	host.refresh_rate = is_known ? refresh_rate : USUAL_FRAMES_PER_SECOND;
+	const int limit = most_frames_per_second();
+	const float wanted = limit > 0 ? MIN(host.refresh_rate, float(limit)) : host.refresh_rate;
+	if (wanted == host.frames_per_second) {
+		return;
+	}
+	host.frames_per_second = wanted;
+	retro_system_av_info info = about(size);
+	if (!host.environment(SET_SYSTEM_AV_INFO, &info)) {
+		std::fprintf(stderr, "the front end does not take %f pictures a second\n", wanted);
+	}
 }
 
 // Whether the game goes on.
@@ -279,6 +296,9 @@ CORE bool retro_load_game(const retro_game_info *p_game) {
 
 CORE void retro_run() {
 	host.input_poll();
+	if (state == State::PLAYING) {
+		follow_screen();
+	}
 	if (state != State::PLAYING || !go_on()) {
 		if (state == State::PLAYING) {
 			state = State::OVER;

@@ -276,7 +276,7 @@ Rect2i DisplayServerLibretro::screen_get_usable_rect(int p_screen) const {
 }
 
 float DisplayServerLibretro::screen_get_refresh_rate(int p_screen) const {
-	return FRAMES_PER_SECOND;
+	return host.refresh_rate;
 }
 
 Vector<DisplayServerEnums::WindowID> DisplayServerLibretro::get_window_list() const {

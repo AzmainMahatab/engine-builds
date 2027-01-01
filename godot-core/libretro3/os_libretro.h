@@ -93,7 +93,7 @@ public:
 	bool is_window_fullscreen() const override { return window.fullscreen; }
 	bool is_window_maximized() const override { return false; }
 	Size2 get_screen_size(int p_screen = -1) const override;
-	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::FRAMES_PER_SECOND; }
+	float get_screen_refresh_rate(int p_screen = -1) const override { return libretro::host.refresh_rate; }
 
 	bool has_touchscreen_ui_hint() const override { return libretro::host.has_touch_screen; }
 	bool has_virtual_keyboard() const override { return true; }
