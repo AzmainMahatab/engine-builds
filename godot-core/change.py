@@ -7,7 +7,6 @@ How to find the fonts of Android is taken from Godot's own platform for Android,
 Godot 3 knows no fonts of the system.
 """
 
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -110,147 +109,10 @@ def replace_all(file: Path, old: str, new: str) -> None:
     file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
 
 
-def replace_each(file: Path, pattern: str, new: str, count: int) -> None:
-    text, found = re.subn(pattern, new, file.read_text(encoding="utf-8"))
-    if found != count:
-        sys.exit(f"{file}: expected this {count} times, found {found}: {pattern!r}")
-    file.write_text(text, encoding="utf-8", newline="\n")
-
-
-def share_stores(godot: Path) -> None:
-    """Has shapes in 2D lie one after the other in one buffer, see libretro3/shape_store.h."""
-    of_a_corner = (
-        "(sizeof(Vector2) + (p_colors && !p_singlecolor ? sizeof(Color) : 0) + (p_uvs ? sizeof(Vector2) : 0)"
-    )
-    bones = " + (p_bones && p_weights ? 4 * (sizeof(int) + sizeof(float)) : 0)"
-    upload = r"storage->buffer_orphan_and_upload\(data\.polygon_{}size, (?:0|buffer_ofs), (.+?), (&?\w+(?:\[0\])?), GL_{}ARRAY_BUFFER, .+\);"
-    for renderer, index_uploads in (("gles2", 4), ("gles3", 2)):
-        header = godot / "drivers" / renderer / f"rasterizer_canvas_base_{renderer}.h"
-        source = header.with_suffix(".cpp")
-        replace_once(
-            header,
-            "\t\tuint32_t polygon_index_buffer_size;\n",
-            "\t\tuint32_t polygon_index_buffer_size;\n"
-            "\t\tShapeStore corners{ GL_ARRAY_BUFFER };\n"
-            "\t\tShapeStore corner_indices{ GL_ELEMENT_ARRAY_BUFFER };\n",
-        )
-        replace_once(
-            header,
-            f'#include "rasterizer_storage_{renderer}.h"\n',
-            f'#include "platform/libretro/shape_store.h"\n#include "rasterizer_storage_{renderer}.h"\n',
-        )
-        # The corners of a shape, then what else each of them has.
-        corners = upload.format("buffer_", "").replace("(&?\\w+(?:\\[0\\])?)", "p_vertices")
-        replace_each(
-            source,
-            corners,
-            f"data.corners.open(p_vertex_count * {of_a_corner}));\n\tbuffer_ofs = data.corners.add(p_vertices, \\1);",
-            3,
-        )
-        text = source.read_text(encoding="utf-8")
-        start = text.index("::_draw_polygon(")
-        text = text[:start] + text[start:].replace(f"{of_a_corner})", f"{of_a_corner}{bones})", 1)
-        source.write_text(text, encoding="utf-8", newline="\n")
-        replace_each(
-            source,
-            r"RAST_FAIL_COND\(!storage->safe_buffer_sub_data\(data\.polygon_buffer_size, GL_ARRAY_BUFFER, buffer_ofs, (.+), (\w+), buffer_ofs_after\)\);",
-            r"buffer_ofs = data.corners.add(\2, \1);",
-            8,
-        )
-        replace_each(source, r"\t+buffer_ofs = buffer_ofs_after;\n", "", 11)
-        if renderer == "gles2":
-            replace_each(
-                source,
-                r"(VS::ARRAY_VERTEX, 2, GL_FLOAT, GL_FALSE, sizeof\(Vector2\)), nullptr",
-                r"\1, CAST_INT_TO_UCHAR_PTR(buffer_ofs)",
-                3,
-            )
-        # What the corners are drawn in.
-        replace_each(
-            source,
-            upload.format("index_buffer_", "ELEMENT_"),
-            r"data.corners.close();\n\tconst uint32_t index_ofs = data.corner_indices.put(\2, \1);",
-            index_uploads,
-        )
-        replace_each(
-            source,
-            r"(glDrawElements\(\w+, p_index_count, GL_UNSIGNED_\w+), nullptr",
-            r"\1, CAST_INT_TO_UCHAR_PTR(index_ofs)",
-            index_uploads,
-        )
-        replace_once(
-            source,
-            "\tglDrawArrays(p_primitive, 0, p_vertex_count);",
-            "\tdata.corners.close();\n\tglDrawArrays(p_primitive, 0, p_vertex_count);",
-        )
-        # A shape of up to four corners. How they lie is told once, from the start of the buffer.
-        replace_each(
-            source,
-            upload.format("buffer_", ""),
-            r"const uint32_t corner_size = stride * sizeof(float);\n"
-            r"\tconst int first = data.corners.put(\2, \1, corner_size) / corner_size;",
-            1,
-        )
-        replace_once(source, "glDrawArrays(prim[p_points], 0, p_points);", "glDrawArrays(prim[p_points], first, p_points);")
-
-
-def share_batches(godot: Path) -> None:
-    """Has the joined pictures in 2D lie one after the other in one buffer too. Godot takes a new one for each batch."""
-    for renderer in ("gles2", "gles3"):
-        header = godot / "drivers" / renderer / f"rasterizer_canvas_{renderer}.h"
-        source = header.with_suffix(".cpp")
-        replace_once(
-            header,
-            "\t// low level batch funcs\n",
-            # Why this much: as many of the smallest corners as those numbers reach. What lies behind them is never used.
-            "\tShapeStore batches{ GL_ARRAY_BUFFER, 256 * 1024 };\n"
-            "\t// Where in that buffer the current batches begin, in corners.\n"
-            "\tuint32_t batches_first = 0;\n"
-            "\tvoid _put_batches(const void *p_corners, uint32_t p_corner_size, uint32_t p_count);\n\n"
-            "\t// low level batch funcs\n",
-        )
-        replace_once(
-            source,
-            "\t// orphan the old (for now)\n\tif (bdata.buffer_mode_batch_upload_send_null) {\n"
-            "\t\tglBufferData(GL_ARRAY_BUFFER, 0, nullptr, buffer_usage_flag); // GL_DYNAMIC_DRAW);\n\t}\n\n",
-            "",
-        )
-        replace_each(source, r"\t// usage flag is a project setting\n\tGLenum [^}]+\}\n\n", "", 1)
-        replace_each(
-            source,
-            r"glBufferData\(GL_ARRAY_BUFFER, sizeof\((Batch\w+)\) \* ([\w.]+)\.size\(\), (.+), buffer_usage_flag\);",
-            r"_put_batches(\3, sizeof(\1), \2.size());",
-            5,
-        )
-        name = renderer.upper()
-        # Why four: the corners of a picture are named by numbers that are made once, four for each. Those reach no further
-        # than the longest batch, so the next ones begin at the start again when they would go beyond.
-        replace_once(
-            source,
-            f"void RasterizerCanvas{name}::_batch_upload_buffers() {{\n",
-            f"void RasterizerCanvas{name}::_put_batches(const void *p_corners, uint32_t p_corner_size, uint32_t p_count) {{\n"
-            "\tconst uint32_t end = bdata.vertex_buffer_size_units * p_corner_size;\n"
-            "\tbatches_first = batches.put(p_corners, p_count * p_corner_size, 4 * p_corner_size, end) / p_corner_size;\n"
-            "}\n\n"
-            f"void RasterizerCanvas{name}::_batch_upload_buffers() {{\n",
-        )
-        replace_each(source, r"int64_t offset = p_batch\.first_vert( \* 3)?;", r"int64_t offset = (batches_first + p_batch.first_vert)\1;", 3)
-    # What all of a layer has in common, which is the same for every layer of a picture and was sent when that began.
-    replace_once(
-        godot / "drivers" / "gles3" / "rasterizer_canvas_gles3.cpp",
-        "\tglBindBuffer(GL_UNIFORM_BUFFER, state.canvas_item_ubo);\n"
-        "\tglBufferData(GL_UNIFORM_BUFFER, sizeof(CanvasItemUBO), &state.canvas_item_ubo_data, _buffer_upload_usage_flag);\n"
-        "\tglBindBuffer(GL_UNIFORM_BUFFER, 0);\n\n",
-        "",
-    )
-
-
 def change_three(godot: Path) -> None:
     # Every platform has one, for the editor.
     shutil.copy(godot / "platform" / "x11" / "logo.png", godot / "platform" / "libretro")
     draw_as_on_android(godot)
-    share_stores(godot)
-    share_batches(godot)
     # The decoder of videos has parts for the processors of Android.
     replace_all(
         godot / "modules" / "webm" / "libvpx" / "SCsub",
