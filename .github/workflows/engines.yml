@@ -920,7 +920,8 @@ jobs:
       VERSION: ${{ inputs.godot }}
       COMMIT: >-
         ${{ fromJSON('{"4.8": "6b1d9928daae3867beddb1110a99468b4b09cf34", "4.7.2": "ed1daf0bf001b61586d9930840f2f1394092c079", "4.6.3": "35e80b3a8822a9df9be390814b62f44c0a9c69e8", "4.5.2": "6ce3de25aa58466e14ef354703ba8d9791a417da", "4.4.1": "49a5bc7b616bd04689a2c89e89bda41f50241464", "4.3": "77dcf97d82cbfe4e4615475fa52ca03da645dbd8", "4.2.2": "15073afe3856abd2aa1622492fe50026c7d63dc1", "3.6.3": "a3378686f7196db78d7b3cc7947f72a13bc4864c", "3.5.3": "6c814135b69d4e703956bacc2073b4b179ff5a00"}')[inputs.godot] }}
-      # The ones that Godot itself is made with: the parts of 3 and 4.2 are older than what later compilers refuse.
+      # Why an older one for some: the parts of 3 and 4.2 are older than what later compilers refuse. Godot itself makes 3.6.3
+      # with 29 by now; on a phone that is no faster, and neither is 30.
       NDK_VERSION: ${{ contains(fromJSON('["4.2.2", "3.6.3", "3.5.3"]'), inputs.godot) && '23.2.8568313' || '29.0.14206865' }}
     strategy:
       fail-fast: false
